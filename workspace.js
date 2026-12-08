@@ -6,7 +6,7 @@
    ========================================================= */
 
 const WS_TABS = [
-  ['focus', '#workspace', 'Focus & minuteurs'],
+  ['focus', '#workspace', 'Focus'],
   ['day', '#day', 'Journée & journal'],
   ['planning', '#planning', 'Emploi du temps'],
   ['calendar', '#calendar', 'Calendrier'],
@@ -28,6 +28,7 @@ function wsFocusExtras() {
   const st = dayStats(t);
   const j = S.journal[t] || {};
   return `
+    ${typeof musicCard === 'function' ? musicCard() : ''}
     ${todaySlotsCard(Object.keys(DOMAINS), 'Créneaux du jour')}
     <div class="card span2">
       <div class="card-head"><h2>Tâches du jour</h2><span class="sub">${st.done}/${st.total} · ${pct(st.ratio)}</span><span class="spacer"></span><a class="btn sm ghost" href="#day" data-act="goDay" data-date="${t}">Journée ${I.arrow}</a></div>
@@ -63,7 +64,7 @@ views.planning = () => {
     `<button class="${f === k ? 'active' : ''}" data-act="planFilter" data-k="${k}">${l}</button>`).join('')}</div></div>
   <div class="grid g4 mb">
     ${statCard('Planifié / semaine', fmtDur(total), `${slots.length} créneau(x)`, null)}
-    ${statCard('Réalisé cette semaine', `${fmtDur(real)}<small> / ${fmtDur(total)}</small>`, 'focus pomodoro vs planifié', total ? real / total : 0, 'var(--accent)')}
+    ${statCard('Réalisé cette semaine', `${fmtDur(real)}<small> / ${fmtDur(total)}</small>`, 'focus réalisé vs planifié', total ? real / total : 0, 'var(--accent)')}
     ${statCard('Jour le plus chargé', busiest >= 0 ? DAYS[busiest] : '—', busiest >= 0 ? fmtDur(perDay[busiest]) : 'Aucun créneau')}
     ${statCard('Jours couverts', `${perDay.filter(Boolean).length}<small> / 7</small>`, '', perDay.filter(Boolean).length / 7, 'var(--accent)')}
   </div>

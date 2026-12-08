@@ -39,15 +39,15 @@ function quickTodo() {
 }
 function paletteBase() {
   const pages = [
-    ['Tableau de bord', '#dashboard'], ['Workspace › Focus & minuteurs', '#workspace'], ['Workspace › Journée & journal', '#day'],
+    ['Tableau de bord', '#dashboard'], ['Workspace › Focus', '#workspace'], ['Workspace › Journée & journal', '#day'],
     ['Workspace › Emploi du temps', '#planning'], ['Workspace › Calendrier', '#calendar'],
     ['Goals long terme (tous domaines)', '#goals'], ['Objectifs (tous domaines)', '#objectives'], ['Portefeuille', '#wallet'], ['Paramètres', '#settings'],
   ].map(([l, h]) => ({ label: l, kind: 'Page', run: () => go(h) }));
-  [['feed', 'Fil d\'actus'], ['saved', 'Ma veille'], ['sources', 'Sources']].forEach(([t, l]) => pages.push({ label: `News › ${l}`, kind: 'Page', run: () => go('#news', () => (ui.newsTab = t)) }));
+  [['today', 'Aujourd\'hui'], ...Object.entries(NEWS_TOPICS).map(([k, t]) => [k, t.name]), ['saved', 'Ma veille'], ['sources', 'Sources']].forEach(([t, l]) => pages.push({ label: `News › ${l}`, kind: 'Page', run: () => go('#news', () => (ui.newsTab = t)) }));
   for (const k in DOMAINS) DOMAINS[k].tabs.forEach(([t, l]) => pages.push({ label: `${DOMAINS[k].name} › ${l}`, kind: 'Page', color: DOMAINS[k].color, run: () => go('#' + k, () => (ui.domTab[k] = t)) }));
   const acts = [
     ['Nouvelle tâche du jour', quickTodo], ['Nouveau goal', () => goalForm()], ['Nouvel objectif', () => objForm()],
-    ['Lancer un focus (pomodoro)', () => actions.startFocus()], ['Nouvelle certification', () => certForm()],
+    ['Lancer un focus',() => actions.startFocus()], ['Nouvelle certification', () => certForm()],
     ['Nouveau business', () => ventForm()], ['Nouvelle compétence', () => skillForm()],
     ['Nouvelle idée · Cyber', () => ideaForm('cyber')], ['Nouvelle idée · Business', () => ideaForm('business')], ['Nouvelle idée · Skills', () => ideaForm('skills')],
     ['Ajouter un article à ma veille', () => newsItemForm()],
@@ -77,7 +77,7 @@ function paletteData() {
   D('cyber').achievements.forEach((x) => out.push({ label: x.title, kind: 'Achievement', sub: fmtShort(x.date), color: DOMAINS.cyber.color, run: () => go('#cyber', () => (ui.domTab.cyber = 'certs')) }));
   D('business').ventures.forEach((x) => out.push({ label: x.name, kind: 'Business', sub: VENT_STATUS[x.status][0], color: DOMAINS.business.color, run: () => go('#business', () => (ui.domTab.business = 'ventures')) }));
   D('skills').skills.forEach((x) => out.push({ label: x.name, kind: 'Compétence', sub: LEVELS[x.level], color: DOMAINS.skills.color, run: () => go('#skills', () => (ui.domTab.skills = 'skills')) }));
-  S.news.saved.forEach((x) => out.push({ label: x.title, kind: 'Veille', sub: x.read ? 'lu' : 'à lire', color: DOMAINS[x.domain]?.color, done: x.read, run: () => go('#news', () => (ui.newsTab = 'saved')) }));
+  S.news.saved.forEach((x) => out.push({ label: x.title, kind: 'Veille', sub: x.read ? 'lu' : 'à lire', color: NEWS_TOPICS[x.topic]?.color, done: x.read, run: () => go('#news', () => (ui.newsTab = 'saved')) }));
   S.transactions.forEach((x) => out.push({ label: x.note || x.category, kind: x.type === 'income' ? 'Revenu' : 'Dépense', sub: money(x.amount), run: () => go('#wallet', () => (ui.walletMonth = monthKey(x.date))) }));
   return out;
 }

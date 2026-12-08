@@ -2,15 +2,16 @@
 
 Application personnelle d'organisation, en quatre grandes parties :
 
-- **Tableau de bord** : vue complète et tracking global (tâches, objectifs par domaine, focus de la semaine,
-  finances, goals, régularité, news à lire).
-- **Workspace** : Focus & minuteurs pomodoro (avec tâches du jour et notes de session), Journée & journal,
-  emploi du temps des trois domaines, calendrier.
-- **News** : fil d'actus RSS par domaine, veille personnelle (articles sauvegardés + notes), gestion des sources.
+- **Tableau de bord** : tracking hebdomadaire — tâches de chaque jour, taux d'exécution en pourcentages,
+  courbe jour par jour (vs semaine précédente) et évolution sur 8 semaines.
+- **Workspace** : Focus (horloge à volets, minuteurs, ambiance musicale : pluie, bruit brun, 40 Hz, 10 Hz,
+  YouTube, Spotify, SoundCloud ou tout lien audio), Journée & journal, emploi du temps, calendrier.
+- **News** : « Aujourd'hui » (cyber, IA, tech et business réunis), un onglet par thématique, veille personnelle
+  (articles sauvegardés + notes), gestion des sources.
 - **Domaines** : Parcours cyber, Business et Skills, chacun avec Statistiques · Objectifs · onglet spécifique
   (Certifications / Mes business / Compétences) · Plans d'action · Brainstorm.
 
-Portefeuille et Paramètres restent accessibles en bas du menu.
+Portefeuille (en francs CFA — XOF — par défaut) et Paramètres restent accessibles en bas du menu.
 
 - 100 % statique (HTML/CSS/JS), aucune dépendance.
 - Les données restent **dans ton navigateur** (localStorage). Pense à exporter une sauvegarde

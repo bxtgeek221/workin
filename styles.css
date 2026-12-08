@@ -930,3 +930,101 @@ a.news-title:hover { text-decoration: underline; }
 .idea-conv { gap: 6px; flex-wrap: wrap; padding-top: 4px; }
 .idea-conv .btn { padding: 3px 9px; font-size: 12px; }
 details.card > summary { cursor: pointer; font-weight: 600; }
+
+/* ========== Tableau de bord : tracking hebdomadaire ========== */
+:root { --accent-line: var(--ring-work); }
+.line-chart { width: 100%; height: auto; display: block; margin-top: 6px; overflow: visible; }
+.lc-grid { stroke: var(--hairline); stroke-width: 1; }
+.lc-ax { fill: var(--faint); font-size: 12px; font-family: var(--font-ui); }
+.lc-val { fill: var(--text); font-size: 12px; font-weight: 700; font-family: var(--font-ui); }
+.lc-key { display: inline-block; width: 18px; height: 3px; border-radius: 2px; vertical-align: middle; }
+.lc-key.dashed { background: repeating-linear-gradient(90deg, var(--faint) 0 5px, transparent 5px 9px); }
+.mini-ring { width: 46px; height: 46px; flex: none; }
+.mr-bg { fill: none; stroke: var(--track); stroke-width: 5; }
+.mr-txt { fill: var(--text); font-size: 11px; font-weight: 700; font-family: var(--font-ui); }
+.week-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+.day-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.day-card.today { outline: 2px solid var(--accent-line); outline-offset: -1px; }
+.day-card.past { opacity: .92; }
+.day-head { display: flex; align-items: center; gap: 12px; }
+.day-card .list { flex: 1; }
+.day-card .item { padding: 6px 4px; font-size: 13.5px; }
+.day-add input { width: 100%; padding: 7px 10px; font-size: 13px; }
+
+/* ========== Focus : horloge à volets ========== */
+.flip-stage { position: relative; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 10px 0 4px; width: 100%; }
+.flip-clock { display: flex; gap: clamp(10px, 2.5vw, 22px); justify-content: center; }
+.flip-card {
+  position: relative; width: clamp(120px, 22vw, 200px); aspect-ratio: 5 / 6;
+  background: #f5f5f3; border-radius: clamp(14px, 2.4vw, 26px);
+  display: grid; place-items: center; overflow: hidden; perspective: 600px;
+  box-shadow: 0 1px 0 rgba(0,0,0,.06), 0 18px 34px -16px rgba(0,0,0,.35), inset 0 -6px 0 rgba(0,0,0,.05);
+}
+.flip-card span {
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif; font-weight: 800;
+  font-size: clamp(76px, 15vw, 140px); color: #111; letter-spacing: -0.04em; line-height: 1;
+  font-variant-numeric: tabular-nums; display: block; transform-origin: 50% 50%;
+}
+.flip-card::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; background: rgba(0,0,0,.14); box-shadow: 0 1px 0 rgba(255,255,255,.6); }
+.flip-card::before { content: ""; position: absolute; inset: 0 0 50% 0; background: linear-gradient(rgba(255,255,255,.5), rgba(255,255,255,0)); pointer-events: none; }
+.flip-card.flip span { animation: flipIn .45s cubic-bezier(.3,.7,.3,1); }
+@keyframes flipIn { 0% { transform: rotateX(80deg); opacity: .2; } 100% { transform: rotateX(0); opacity: 1; } }
+.flip-progress { width: min(440px, 90%); height: 5px; border-radius: 4px; background: var(--track); overflow: hidden; }
+.flip-progress div { height: 100%; background: var(--ring-work); transition: width .3s linear; }
+.flip-stage.short .flip-progress div { background: var(--ring-short); }
+.flip-stage.long .flip-progress div { background: var(--ring-long); }
+.flip-mode { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); text-align: center; }
+.flip-full { position: absolute; top: 0; right: 0; }
+.flip-stage:fullscreen { background: #0b0b0c; justify-content: center; gap: 4vh; padding: 0; }
+.flip-stage:fullscreen .flip-card { width: min(38vw, 60vh); border-radius: 4vw; }
+.flip-stage:fullscreen .flip-card span { font-size: min(28vw, 44vh); }
+.flip-stage:fullscreen .flip-mode { color: #9a9a9a; font-size: 16px; }
+.flip-stage:fullscreen .flip-progress { background: #222; }
+.flip-stage:fullscreen .flip-full { top: 16px; right: 16px; color: #ccc; }
+@media (prefers-reduced-motion: reduce) { .flip-card.flip span { animation: none; } }
+
+/* ========== Focus : musique ========== */
+.music-h { font-size: 13px; font-weight: 700; margin: 16px 0 8px; }
+.music-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.music-btn {
+  display: inline-flex; align-items: center; gap: 8px; padding: 9px 13px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer;
+}
+.music-btn:hover { border-color: var(--accent-line); }
+.music-btn.on { background: var(--accent-line); border-color: var(--accent-line); color: #fff; font-weight: 600; }
+.mb-ico { font-size: 15px; }
+.music-btn .pulse { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: mpulse 1.2s ease-in-out infinite; }
+@keyframes mpulse { 50% { opacity: .25; } }
+.music-saved { display: inline-flex; align-items: center; gap: 2px; }
+.music-dock {
+  position: fixed; right: 18px; bottom: 18px; z-index: 60; width: 340px; max-width: calc(100vw - 24px);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--overlay-shadow), 0 10px 30px rgba(0,0,0,.18); overflow: hidden;
+}
+.music-dock.hidden { display: none; }
+/* place libre sous le contenu pour que le lecteur ne masque rien */
+body.has-dock main { padding-bottom: 260px; }
+body.has-dock.dock-min main { padding-bottom: 70px; }
+.md-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; font-size: 13px; }
+.md-head b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.md-note { color: var(--accent-line); font-weight: 800; }
+.md-body iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; }
+.md-body audio { display: block; width: calc(100% - 20px); margin: 0 10px 10px; }
+.md-vol { display: flex; align-items: center; gap: 10px; padding: 0 14px 12px; font-size: 12px; color: var(--muted); }
+.md-vol input { flex: 1; }
+/* réduit : le lecteur reste chargé (la musique continue) mais hors de la vue */
+.music-dock.min .md-body { height: 0; overflow: hidden; }
+.music-dock.min .md-body iframe { height: 1px; }
+@media (max-width: 760px) {
+  .music-dock { right: 8px; left: 72px; width: auto; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+  .week-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ========== News : thématiques ========== */
+.news-tabs { flex-wrap: wrap; }
+.badge.topic { background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
+.news-topics { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.news-col { border-top: 3px solid var(--c); min-width: 0; }
+.news-col .card-head h2 { color: var(--c); }
+.news-item.compact { padding: 10px 2px 10px 10px; gap: 4px; }
+.news-item.compact .news-title { font-size: 14px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.news-item.compact .btn { padding: 3px 8px; font-size: 12px; }

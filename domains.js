@@ -164,7 +164,7 @@ function domStats(k) {
     ${special}
     ${statCard('Plan d\'action', `${rmDone}<small> / ${d.roadmap.length}</small>`, 'étapes terminées', roadmapRatio(k))}
     ${statCard(`Semaine ${isoWeek(t)}`, `${wd}<small> / ${wt.length}</small>`, 'actions de la semaine faites', wt.length ? wd / wt.length : 0)}
-    ${statCard('Focus cette semaine', `${fmtDur(focusWeek(k))}<small> / ${fmtDur(schedMinutes(k))}</small>`, 'réel (pomodoro) vs planifié', schedMinutes(k) ? focusWeek(k) / schedMinutes(k) : 0)}
+    ${statCard('Focus cette semaine', `${fmtDur(focusWeek(k))}<small> / ${fmtDur(schedMinutes(k))}</small>`, 'focus réalisé vs planifié', schedMinutes(k) ? focusWeek(k) / schedMinutes(k) : 0)}
     ${statCard('Focus total', fmtDur(focusAll), `${sess.length} session(s) · ${ideasOpen} idée(s) en brainstorm`)}
   </div>
   <div class="grid g2">
@@ -437,39 +437,6 @@ function skillsTab() {
   <p class="small muted">Astuce : clique sur les carrés pour changer ton niveau. Le carré en pointillés marque ton niveau objectif.</p>`;
 }
 
-// =========================================================
-// TABLEAU DE BORD : récap des domaines
-// =========================================================
-function domainDashCard(k) {
-  const cfg = DOMAINS[k], d = D(k), w = weekStart(today());
-  const wt = weekTasks(k, w), wd = wt.filter((x) => x.done).length;
-  const goals = domGoals(k).filter((g) => g.status === 'active');
-  let spec = '';
-  if (k === 'cyber') {
-    const prep = d.certs.filter((c) => c.status === 'prep').sort(byTarget)[0];
-    spec = `${d.certs.filter((c) => c.status === 'obtained').length} certif(s) obtenue(s) · ${d.achievements.length} achievement(s)${prep ? `<br>En prépa : <b>${esc(prep.name)}</b> (${prep.progress || 0}%)` : ''}`;
-  } else if (k === 'business') {
-    const act = d.ventures.filter((v) => v.status === 'active');
-    spec = `${act.length} business actif(s) · <b class="pos">${money(act.reduce((a, v) => a + (+v.revenue || 0), 0))}</b>/mois<br>${d.ventures.filter((v) => v.status === 'launch' || v.status === 'idea').length} à lancer ensuite`;
-  } else {
-    spec = `${d.skills.filter((s) => skillStatus(s) === 'mastered').length}/${d.skills.length} maîtrisées · ${d.skills.filter((s) => skillStatus(s) === 'learning').length} en cours<br>${d.skills.filter((s) => skillStatus(s) === 'todo').length} à apprendre`;
-  }
-  return `<a class="card dom-card" href="#${k}" style="--dom:${cfg.color}">
-    <div class="row"><span class="dom-dot"></span><h2>${cfg.name}</h2><span class="spacer"></span><span class="faint">${I.arrow}</span></div>
-    <div class="dom-metrics">
-      <div><span class="lbl">Goals</span><b>${goals.length ? pct(avgGoals(goals)) : '—'}</b></div>
-      <div><span class="lbl">Semaine</span><b>${wd}/${wt.length}</b></div>
-      <div><span class="lbl">Plan</span><b>${pct(roadmapRatio(k))}</b></div>
-      <div><span class="lbl">Focus sem.</span><b>${fmtDur(focusWeek(k))}<small class="faint" style="font-size:11px;font-weight:500"> / ${fmtDur(schedMinutes(k))}</small></b></div>
-    </div>
-    ${bar(wt.length ? wd / wt.length : 0, 'var(--dom)')}
-    <div class="small muted" style="line-height:1.7">${spec}</div></a>`;
-}
-function dashboardDomains() {
-  return `<div class="grid g3 mb">${Object.keys(DOMAINS).map(domainDashCard).join('')}</div>`;
-}
-function dashboardToday() { return todaySlotsCard(Object.keys(DOMAINS)); }
-
 // Échéances des domaines dans le calendrier
 function domainCalendarItems(from, to) {
   const out = [], inR = (d) => d && d >= from && d <= to;
@@ -672,28 +639,6 @@ function ideaForm(k, x) {
     { name: 'status', label: 'Étape', type: 'select', options: [...IDEA_COLS, ['drop', 'Abandonnée']] },
     { name: 'details', label: 'Détails, pistes, liens', type: 'textarea' },
   ], onSubmit: (v) => { if (x) Object.assign(x, v); else D(k).ideas.push({ id: uid(), date: today(), ...v }); } });
-}
-
-// =========================================================
-// TABLEAU DE BORD : tracking global
-// =========================================================
-function dashboardTracking() {
-  const t = today(), w = weekStart(t);
-  const keys = [['perso', 'Perso', 'var(--faint)'], ...Object.entries(DOMAINS).map(([k, c]) => [k, c.short, c.color])];
-  const objRows = keys.map(([k, l, c]) => { const o = S.objectives.filter((x) => (x.domain || 'perso') === k), dn = o.filter((x) => x.done).length;
-    return [l, c, dn, o.length, o.filter((x) => !x.done && x.deadline && x.deadline < t).length]; }).filter((r) => r[3]);
-  const fRows = keys.map(([k, l, c]) => [l, c, S.pomodoro.sessions.filter((x) => (x.domain || 'perso') === k && x.date >= w).reduce((a, x) => a + x.minutes, 0), k === 'perso' ? 0 : schedMinutes(k)]);
-  const maxF = Math.max(60, ...fRows.map((r) => Math.max(r[2], r[3])));
-  const fReal = fRows.reduce((a, r) => a + r[2], 0), fPlan = fRows.reduce((a, r) => a + r[3], 0);
-  const lbl = (l, c) => `<span class="row" style="gap:8px;flex-wrap:nowrap"><span class="dot" style="background:${c}"></span>${l}</span>`;
-  return `<div class="grid g3 mb">
-    <div class="card"><div class="card-head"><h2>Objectifs par domaine</h2><span class="spacer"></span><a class="btn sm ghost" href="#objectives">Tout voir ${I.arrow}</a></div>
-      ${objRows.length ? objRows.map(([l, c, dn, n, late]) => `<div class="cat-row"><span>${lbl(l, c)}</span>${bar(dn / n, c)}<span class="amt">${dn}/${n}${late ? ` · <span class="neg">${late} en retard</span>` : ''}</span></div>`).join('')
-        : '<div class="empty">Aucun objectif pour l\'instant.</div>'}</div>
-    <div class="card"><div class="card-head"><h2>Focus de la semaine</h2><span class="sub">${fmtDur(fReal)}${fPlan ? ` / ${fmtDur(fPlan)} planifiées` : ''}</span></div>
-      ${fRows.map(([l, c, real, plan]) => `<div class="cat-row"><span>${lbl(l, c)}</span>${bar(real / maxF, c)}<span class="amt">${fmtDur(real)}${plan ? ` / ${fmtDur(plan)}` : ''}</span></div>`).join('')}</div>
-    ${typeof newsDashCard === 'function' ? newsDashCard() : ''}
-  </div>`;
 }
 
 Object.assign(actions, {

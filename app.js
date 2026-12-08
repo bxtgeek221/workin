@@ -21,7 +21,14 @@ const fmtDow = (s) => parseYmd(s).toLocaleDateString('fr-FR', { weekday: 'short'
 const monthKey = (s) => s.slice(0, 7);
 const fmtMonth = (mk) => { const [y, m] = mk.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); };
 const shiftMonth = (mk, n) => { const [y, m] = mk.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
-const money = (n) => (Number(n) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + S.settings.currency;
+// Code ISO (XOF, EUR, USD…) → format monétaire officiel (le franc CFA n'a pas de centimes) ; sinon symbole libre
+const isIso = (c) => /^[A-Z]{3}$/.test(c || '');
+const curDecimals = () => (isIso(S.settings.currency) ? new Intl.NumberFormat('fr-FR', { style: 'currency', currency: S.settings.currency }).resolvedOptions().maximumFractionDigits : 2);
+const money = (n) => {
+  const c = S.settings.currency;
+  if (isIso(c)) { try { return (Number(n) || 0).toLocaleString('fr-FR', { style: 'currency', currency: c }); } catch (e) { /* code inconnu */ } }
+  return (Number(n) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + c;
+};
 const pct = (v) => Math.round(v * 100) + '%';
 const num = (v, d = 0) => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? d : n; };
 
@@ -39,7 +46,7 @@ const DEFAULT = () => ({
     settings: { work: 25, short: 5, long: 15, every: 4, autoStart: false, sound: true, notify: false, dailyTarget: 8 },
     sessions: [],
   },
-  settings: { currency: '€', name: '', theme: 'night' },
+  settings: { currency: 'XOF', name: '', theme: 'night' },
   categories: {
     expense: ['Alimentation', 'Logement', 'Transport', 'Loisirs', 'Santé', 'Shopping', 'Abonnements', 'Autre'],
     income: ['Salaire', 'Freelance', 'Cadeau', 'Remboursement', 'Autre'],
@@ -58,14 +65,22 @@ function deepMerge(base, obj) {
 function backupError(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return 'le fichier ne contient pas une sauvegarde Système';
   const arrays = ['goals', 'objectives', 'transactions', 'events'];
-  const objects = ['todos', 'journal', 'budgets', 'pomodoro', 'settings', 'categories', 'domains', 'news'];
+  const objects = ['todos', 'journal', 'budgets', 'pomodoro', 'settings', 'categories', 'domains', 'news', 'music'];
   if (![...arrays, ...objects].some((k) => k in data)) return 'aucune donnée Système reconnue dans ce fichier';
   const bad = [...arrays.filter((k) => k in data && !Array.isArray(data[k])),
     ...objects.filter((k) => k in data && (!data[k] || typeof data[k] !== 'object' || Array.isArray(data[k])))];
   return bad.length ? `format inattendu pour « ${bad.join(', ')} »` : '';
 }
 function load() {
-  try { const raw = JSON.parse(localStorage.getItem(KEY)); if (raw) return deepMerge(DEFAULT(), raw); } catch (e) { console.error(e); }
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY));
+    if (raw) {
+      const s = deepMerge(DEFAULT(), raw);
+      // Passage au franc CFA (une seule fois) : l'ancienne devise par défaut était l'euro
+      if (!s.settings.curV) { if (!s.settings.currency || s.settings.currency === '€') s.settings.currency = 'XOF'; s.settings.curV = 2; }
+      return s;
+    }
+  } catch (e) { console.error(e); }
   return DEFAULT();
 }
 let S = load();
@@ -118,10 +133,6 @@ const I = {
   undo: svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'),
   play: svg('<path d="M7 4.5v15l12-7.5z" fill="currentColor"/>', 'style="width:14px;height:14px"'),
 };
-const WAVES = `<svg class="waves" viewBox="0 0 600 160" preserveAspectRatio="none" fill="none" stroke-width="1.5">
-  <path d="M0 110 C 110 70, 200 150, 320 105 S 500 55, 600 95" style="stroke:var(--wave1)"/>
-  <path d="M0 125 C 130 95, 230 165, 340 120 S 520 80, 600 112" style="stroke:var(--wave2)"/>
-  <path d="M0 140 C 120 120, 250 170, 360 138 S 530 104, 600 130" style="stroke:var(--wave3)"/></svg>`;
 
 // ---------- Toast / modal ----------
 function toast(msg) {
@@ -224,151 +235,94 @@ function pomoOn(d) { return S.pomodoro.sessions.filter((s) => s.date === d); }
 // =========================================================
 const views = {};
 
-// ---------- Dashboard ----------
+// ---------- Tableau de bord : tracking hebdomadaire ----------
+ui.dashWeek = null; // lundi de la semaine affichée (null = semaine en cours)
+const mondayOf = (d) => addDays(d, -((parseYmd(d).getDay() + 6) % 7));
+const weekNum = (d) => { const x = parseYmd(d); x.setDate(x.getDate() + 3 - ((x.getDay() + 6) % 7)); const w1 = new Date(x.getFullYear(), 0, 4); return 1 + Math.round(((x - w1) / 86400000 - 3 + ((w1.getDay() + 6) % 7)) / 7); };
+function weekStats(ws) {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+  const per = days.map((d) => ({ d, ...dayStats(d), focus: pomoOn(d).reduce((a, s) => a + s.minutes, 0) }));
+  const done = per.reduce((a, s) => a + s.done, 0), total = per.reduce((a, s) => a + s.total, 0);
+  return { days: per, done, total, rate: total ? done / total : null };
+}
+// Courbe SVG : series = [{ values: [0..1 | null], color, dashed, label }], labels = abscisses
+function lineChart(series, labels, { h = 220, w = 720, showValues = true } = {}) {
+  const W = w, H = h, L = 40, R = 16, T = 18, B = 34, n = labels.length;
+  const x = (i) => L + (n === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (n - 1));
+  const y = (v) => T + (1 - v) * (H - T - B);
+  const grid = [0, 0.25, 0.5, 0.75, 1].map((g) => `<line x1="${L}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}" class="lc-grid"/><text x="${L - 8}" y="${y(g) + 4}" class="lc-ax" text-anchor="end">${g * 100}%</text>`).join('');
+  const lines = series.map((s) => {
+    const segs = []; let cur = [];
+    s.values.forEach((v, i) => { if (v == null) { if (cur.length) segs.push(cur); cur = []; } else cur.push([x(i), y(v), v]); });
+    if (cur.length) segs.push(cur);
+    const path = segs.map((sg) => sg.map((p, j) => `${j ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')).join(' ');
+    const area = !s.dashed ? segs.filter((sg) => sg.length > 1).map((sg) => `M${sg[0][0].toFixed(1)},${y(0)} ${sg.map((p) => `L${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')} L${sg[sg.length - 1][0].toFixed(1)},${y(0)} Z`).join(' ') : '';
+    const dots = segs.flat().map((p) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${s.dashed ? 3 : 4.5}" fill="${s.dashed ? 'var(--surface)' : s.color}" stroke="${s.color}" stroke-width="2"/>
+      ${showValues && !s.dashed ? `<text x="${p[0].toFixed(1)}" y="${(p[1] - 10).toFixed(1)}" class="lc-val" text-anchor="middle">${Math.round(p[2] * 100)}%</text>` : ''}`).join('');
+    return `${area ? `<path d="${area}" fill="${s.color}" opacity=".12"/>` : ''}<path d="${path}" fill="none" stroke="${s.color}" stroke-width="${s.dashed ? 2 : 3}" ${s.dashed ? 'stroke-dasharray="6 6" opacity=".7"' : ''} stroke-linejoin="round" stroke-linecap="round"/>${dots}`;
+  }).join('');
+  const xl = labels.map((l, i) => `<text x="${x(i)}" y="${H - 10}" class="lc-ax" text-anchor="middle">${esc(l)}</text>`).join('');
+  return `<svg class="line-chart" viewBox="0 0 ${W} ${H}" role="img">${grid}${lines}${xl}</svg>`;
+}
+function miniRing(v, color) {
+  const r = 19, c = 2 * Math.PI * r;
+  return `<svg class="mini-ring" viewBox="0 0 48 48"><circle cx="24" cy="24" r="${r}" class="mr-bg"/>${v == null ? '' : `<circle cx="24" cy="24" r="${r}" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - clamp(v, 0, 1))}" transform="rotate(-90 24 24)"/>`}
+    <text x="24" y="28" text-anchor="middle" class="mr-txt">${v == null ? '—' : Math.round(v * 100) + '%'}</text></svg>`;
+}
+const rateColor = (v) => (v == null ? 'var(--faint)' : v >= 0.8 ? 'var(--pos)' : v >= 0.5 ? 'var(--warn)' : 'var(--neg)');
+
 views.dashboard = () => {
-  const t = today();
-  const st = dayStats(t);
+  const t = today(), ws = ui.dashWeek || mondayOf(t), isCur = ws === mondayOf(t);
+  const W = weekStats(ws), P1 = weekStats(addDays(ws, -7));
+  const dayRate = (s) => (s.total ? s.done / s.total : null);
+  const late = W.days.filter((s) => s.d < t).reduce((a, s) => a + (s.total - s.done), 0);
+  const perfect = W.days.filter((s) => s.total && s.done === s.total).length;
+  const focusMin = W.days.reduce((a, s) => a + s.focus, 0), sessions = W.days.reduce((a, s) => a + pomoOn(s.d).length, 0);
+  const delta = W.rate != null && P1.rate != null ? Math.round((W.rate - P1.rate) * 100) : null;
+  const trend = Array.from({ length: 8 }, (_, i) => addDays(ws, (i - 7) * 7)).map((w) => ({ w, ...weekStats(w) }));
+  const dl = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+  const best = W.days.filter((s) => s.total).sort((a, b) => dayRate(b) - dayRate(a) || b.done - a.done)[0];
+  const end = addDays(ws, 6);
   const h = new Date().getHours();
   const hello = h < 5 ? 'Bonne nuit' : h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir';
-  const activeGoals = S.goals.filter((g) => g.status === 'active');
-  const openObj = S.objectives.filter((o) => !o.done);
-  const mtx = monthTx(monthKey(t));
-  const mBal = sumTx(mtx, 'income') - sumTx(mtx, 'expense');
-  const pToday = pomoOn(t);
-  const target = S.pomodoro.settings.dailyTarget || 1;
-  const upcoming = calendarItemsRange(t, addDays(t, 7)).slice(0, 6);
-  const todos = [...todosOf(t).filter((x) => !x.moved)].sort((a, b) => a.done - b.done || prioRank(a.prio) - prioRank(b.prio));
-  const left = st.total - st.done;
-  const weekEnd = periodDeadline('week');
-  const dueWeek = openObj.filter((o) => o.deadline && o.deadline <= weekEnd).length;
-  const weekObj = S.objectives.filter((o) => o.period === 'week');
-  const weekRatio = weekObj.length ? weekObj.filter((o) => o.done).length / weekObj.length : 0;
-  const avgGoal = activeGoals.length ? activeGoals.reduce((a, g) => a + goalProgress(g), 0) / activeGoals.length : 0;
   const q = QUOTES[Math.floor(parseYmd(t).getTime() / 86400000) % QUOTES.length];
 
-  const summary = [
-    st.total ? (left ? `${left} tâche${left > 1 ? 's' : ''} à faire aujourd'hui` : 'Toutes tes tâches du jour sont faites') : 'Aucune tâche prévue aujourd\'hui',
-    dueWeek ? `${dueWeek} objectif${dueWeek > 1 ? 's' : ''} à boucler cette semaine` : null,
-    upcoming.filter((u) => u.date === t).length ? `${upcoming.filter((u) => u.date === t).length} événement(s) aujourd'hui` : null,
-  ].filter(Boolean).join(' · ');
-
-  // carte de régularité : 18 semaines
-  const weeks = 18;
-  const startHeat = addDays(t, -((parseYmd(t).getDay() + 6) % 7) - (weeks - 1) * 7);
-  const heatDays = Array.from({ length: weeks * 7 }, (_, i) => addDays(startHeat, i));
-  const score = (d) => dayStats(d).done + pomoOn(d).length;
-  const maxScore = Math.max(4, ...heatDays.map(score));
-  const activeDays = heatDays.filter((d) => d <= t && score(d) > 0).length;
-  let streak = 0; for (let d = score(t) ? t : addDays(t, -1); score(d) > 0; d = addDays(d, -1)) streak++;
-
-  // ---- récap du mois ----
-  const mk = monthKey(t);
-  const mDays = []; for (let d = mk + '-01'; d <= t; d = addDays(d, 1)) mDays.push(d);
-  const mTasks = mDays.reduce((a, d) => { const s = dayStats(d); return { done: a.done + s.done, total: a.total + s.total }; }, { done: 0, total: 0 });
-  const mActive = mDays.filter((d) => score(d) > 0).length;
-  const mPomo = S.pomodoro.sessions.filter((s) => monthKey(s.date) === mk);
-  const mFocusMin = mPomo.reduce((a, s) => a + s.minutes, 0);
-  const moods = mDays.map((d) => +(S.journal[d]?.mood || 0)).filter(Boolean);
-  const moodAvg = moods.length ? moods.reduce((a, b) => a + b, 0) / moods.length : 0;
-  const mInc = sumTx(mtx, 'income'), mExp = sumTx(mtx, 'expense');
-  const byCat = {}; mtx.filter((x) => x.type === 'expense').forEach((x) => (byCat[x.category] = (byCat[x.category] || 0) + x.amount));
-  const topCat = Object.entries(byCat).sort((a, b) => b[1] - a[1])[0];
-  const totalBudget = Object.values(S.budgets).reduce((a, b) => a + (b || 0), 0);
-  const monthEnd = periodDeadline('month');
-  const monthObj = sortObjectives(S.objectives.filter((o) => (o.period === 'month' && (!o.deadline || monthKey(o.deadline) === mk)) || (o.period === 'custom' && o.deadline && monthKey(o.deadline) === mk)));
-  const mObjDone = monthObj.filter((o) => o.done).length;
-  const daysLeft = daysBetween(t, monthEnd);
-  const tile = (lbl, val, sub = '', barV = null, color = null) => `<div class="tile"><div class="lbl">${lbl}</div><div class="tv">${val}</div>${barV !== null ? bar(barV, color) : ''}${sub ? `<div class="small muted">${sub}</div>` : ''}</div>`;
-
   return `
-  <div class="page-head"><div><h1>${hello}${S.settings.name ? ', ' + esc(S.settings.name) : ''}.</h1><p>${summary}.</p></div>
-    <div class="row"><button class="btn primary" data-act="startFocus">${I.play} ${P.running ? 'Focus en cours' : 'Lancer un focus'}</button></div></div>
+  <div class="page-head"><div><h1>${isCur ? `${hello}${S.settings.name ? ', ' + esc(S.settings.name) : ''}.` : `Semaine ${weekNum(ws)}`}</h1>
+    <p>Semaine ${weekNum(ws)} · du ${fmtShort(ws)} au ${fmtShort(end)}${isCur ? ` — <i>${esc(q)}</i>` : ''}</p></div>
+    <div class="row"><button class="btn" data-act="dashWeek" data-n="-7" title="Semaine précédente">←</button>
+      <button class="btn ${isCur ? 'dark' : ''}" data-act="dashWeek" data-n="0">Cette semaine</button>
+      <button class="btn" data-act="dashWeek" data-n="7" title="Semaine suivante">→</button></div></div>
   ${typeof backupBanner === 'function' ? backupBanner() : ''}
 
   <div class="hero-stats">
-    <div class="card stat"><div class="lbl">Tâches du jour</div><div class="val">${st.done}<small> / ${st.total}</small></div>${bar(st.ratio)}</div>
-    <div class="card stat"><div class="lbl">Objectifs du mois</div><div class="val">${mObjDone}<small> / ${monthObj.length}</small></div>${bar(monthObj.length ? mObjDone / monthObj.length : 0)}</div>
-    <div class="card stat"><div class="lbl">Solde du mois</div><div class="val ${mBal >= 0 ? 'pos' : 'neg'}">${money(mBal)}</div><div class="small muted">${money(mExp)} dépensés</div></div>
-    <div class="card stat"><div class="lbl">Série en cours</div><div class="val">${streak}<small> jour${streak > 1 ? 's' : ''}</small></div><div class="small muted">Focus aujourd'hui : ${pToday.length}/${target}</div></div>
+    <div class="card stat"><div class="lbl">Exécution de la semaine</div><div class="val" style="color:${rateColor(W.rate)}">${W.rate == null ? '—' : pct(W.rate)}</div>${bar(W.rate || 0, rateColor(W.rate))}
+      <div class="small muted" style="margin-top:8px">${delta == null ? 'Pas de comparaison possible' : `${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)} pts vs semaine dernière`}</div></div>
+    <div class="card stat"><div class="lbl">Tâches faites</div><div class="val">${W.done}<small> / ${W.total}</small></div><div class="small muted">${W.total - W.done} restante(s)${late ? ` · <span class="neg">${late} en retard</span>` : ''}</div></div>
+    <div class="card stat"><div class="lbl">Temps de focus</div><div class="val">${Math.floor(focusMin / 60)}<small> h </small>${pad(focusMin % 60)}</div><div class="small muted">${sessions} session(s) de focus</div></div>
+    <div class="card stat"><div class="lbl">Jours à 100 %</div><div class="val">${perfect}<small> / 7</small></div><div class="small muted">${best ? `Meilleur jour : ${dl[W.days.indexOf(best)]} (${pct(dayRate(best))})` : 'Ajoute des tâches pour démarrer'}</div></div>
   </div>
 
-  <h2 class="sec-title">Mes domaines</h2>
-  ${dashboardDomains()}
-  <h2 class="sec-title">Tracking global</h2>
-  ${dashboardTracking()}
-
-  <div class="grid g2">
-    <div class="card">
-      <div class="card-head"><h2>To-do du jour</h2><span class="sub">${st.done}/${st.total} · ${pct(st.ratio)}</span><span class="spacer"></span><a class="btn sm ghost" href="#day" data-act="goDay" data-date="${t}">Journée ${I.arrow}</a></div>
-      ${bar(st.ratio, null, 'lg')}
-      <form class="inline-form" data-form="addTodo" data-date="${t}" style="margin:14px 0 10px">
-        <input name="text" placeholder="Ajouter une tâche…  (touche N)" autocomplete="off" required/>
-        <select name="prio"><option value="none">Priorité</option><option value="high">Haute</option><option value="med">Moyenne</option><option value="low">Basse</option></select>
-        ${domSelect()}
-        <button class="btn dark">Ajouter</button></form>
-      <div class="list">${todos.length ? todos.slice(0, 10).map((x) => todoItem(x, t, true)).join('') : '<div class="empty">Rien de prévu. Ajoute ta première tâche pour lancer la journée.</div>'}</div>
-      ${todos.length > 10 ? `<a class="link small" style="display:block;margin-top:10px" href="#day" data-act="goDay" data-date="${t}">+ ${todos.length - 10} autre(s) dans Ma journée</a>` : ''}
-    </div>
-    <div class="card">
-      <div class="card-head"><h2 style="text-transform:capitalize">Objectifs · ${fmtMonth(mk)}</h2><span class="sub">${mObjDone}/${monthObj.length} · J-${daysLeft}</span><span class="spacer"></span><a class="btn sm ghost" href="#objectives">Tout voir ${I.arrow}</a></div>
-      ${bar(monthObj.length ? mObjDone / monthObj.length : 0, 'var(--pos)', 'lg')}
-      <form class="inline-form" data-form="addMonthObj" style="margin:14px 0 10px">
-        <input name="text" placeholder="Nouvel objectif du mois…" autocomplete="off" required/>
-        <button class="btn dark">Ajouter</button></form>
-      <div class="list">${monthObj.length ? monthObj.map(objItem).join('') : '<div class="empty">Aucun objectif ce mois-ci. Fixe-toi un cap !</div>'}</div>
-    </div>
-    ${dashboardToday()}
-    <div class="card">
-      <div class="card-head"><h2>Les 7 prochains jours</h2><a class="btn sm ghost" href="#calendar">Calendrier ${I.arrow}</a></div>
-      <div class="list">${upcoming.length ? upcoming.map((it) => `<div class="item"><span class="dot" style="background:${it.color}"></span>
-        <span class="txt">${esc(it.title)}</span><span class="small muted" style="text-transform:capitalize">${it.date === t ? 'Aujourd\'hui' : fmtDow(it.date)}${it.time ? ' · ' + it.time : ''}</span></div>`).join('') : '<div class="empty">Rien à l\'horizon.</div>'}</div>
-    </div>
-
-    <div class="card span2">
-      <div class="card-head"><h2 style="text-transform:capitalize">Récap · ${fmtMonth(mk)}</h2><span class="sub">du 1er à aujourd'hui · ${mDays.length} jour${mDays.length > 1 ? 's' : ''}</span></div>
-      <div class="recap">
-        ${tile('Tâches faites', `${mTasks.done}<small> / ${mTasks.total}</small>`, `Taux de réussite ${pct(mTasks.total ? mTasks.done / mTasks.total : 0)}`, mTasks.total ? mTasks.done / mTasks.total : 0)}
-        ${tile('Objectifs du mois', `${mObjDone}<small> / ${monthObj.length}</small>`, `${monthObj.length - mObjDone} restant(s) · J-${daysLeft}`, monthObj.length ? mObjDone / monthObj.length : 0, 'var(--pos)')}
-        ${tile('Temps de focus', `${Math.floor(mFocusMin / 60)}<small> h </small>${pad(mFocusMin % 60)}`, `${mPomo.length} session(s) pomodoro`)}
-        ${tile('Jours actifs', `${mActive}<small> / ${mDays.length}</small>`, `Série actuelle : ${streak} j`, mDays.length ? mActive / mDays.length : 0)}
-        ${tile('Revenus', `<span class="pos">${money(mInc)}</span>`, `${mtx.filter((x) => x.type === 'income').length} entrée(s)`)}
-        ${tile('Dépenses', `<span class="neg">${money(mExp)}</span>`, totalBudget ? `Budget ${money(totalBudget)} · ${pct(mExp / totalBudget)}` : topCat ? `Top : ${esc(topCat[0])}` : 'Aucune dépense', totalBudget ? mExp / totalBudget : null, mExp > totalBudget ? 'var(--neg)' : null)}
-        ${tile('Solde', `<span class="${mBal >= 0 ? 'pos' : 'neg'}">${money(mBal)}</span>`, `Total cumulé : ${money(balanceTotal())}`)}
-        ${tile('Humeur moyenne', moods.length ? `${MOODS[Math.round(moodAvg) - 1][1]} <small>${moodAvg.toFixed(1)}/5</small>` : '—', moods.length ? `${moods.length} jour(s) notés` : 'Note ton humeur dans Ma journée')}
-      </div>
-    </div>
-
-    <div class="card span2">
-      <div class="card-head"><h2>Goals long terme</h2><a class="btn sm ghost" href="#goals">Tout voir ${I.arrow}</a></div>
-      <div class="goal-grid">${activeGoals.length ? activeGoals.slice(0, 8).map((g) => {
-        const tp = timeProgress(g.startDate, g.deadline);
-        return `<div style="--goal:${g.color}"><div class="row" style="margin-bottom:8px"><span class="goal-swatch"></span><b>${esc(g.title)}</b>${domBadge(g.domain)}<span class="spacer"></span>
-          ${tp !== null ? (goalProgress(g) >= tp ? '<span class="badge ok">Dans les temps</span>' : '<span class="badge late">En retard</span>') : ''}<span class="goal-pct">${pct(goalProgress(g))}</span></div>
-        ${bar(goalProgress(g), g.color)}</div>`; }).join('') : '<div class="empty">Aucun goal pour l\'instant. <a class="link" href="#goals">Fixe ton premier cap</a></div>'}</div>
-    </div>
-    <div class="card span2">
-      <div class="card-head"><h2>Régularité</h2><span class="sub">Tâches faites + sessions focus, sur ${weeks} semaines</span></div>
-      <div class="row" style="align-items:flex-start;gap:28px">
-        <div class="heat">${heatDays.map((d) => { const s = d > t ? -1 : score(d);
-          return `<span title="${fmtShort(d)} : ${Math.max(0, s)}" style="${s > 0 ? `background:color-mix(in srgb, var(--ring-work) ${25 + Math.round((s / maxScore) * 75)}%, var(--track))` : s < 0 ? 'opacity:.35' : ''}"></span>`; }).join('')}</div>
-        <div class="list" style="gap:10px;min-width:180px">
-          <div class="stat"><div class="lbl">Jours actifs</div><div class="val" style="font-size:24px;margin:2px 0">${activeDays}</div></div>
-          <div class="stat"><div class="lbl">Total focus</div><div class="val" style="font-size:24px;margin:2px 0">${Math.round(S.pomodoro.sessions.reduce((a, x) => a + x.minutes, 0) / 60)} h</div></div>
-        </div>
-      </div>
-    </div>
+  <div class="grid g3 mb">
+    <div class="card span2"><div class="card-head"><h2>Courbe d'exécution</h2><span class="sub"><span class="lc-key" style="background:var(--accent-line)"></span> cette semaine &nbsp; <span class="lc-key dashed"></span> semaine dernière</span></div>
+      ${lineChart([{ values: P1.days.map(dayRate), color: 'var(--faint)', dashed: true }, { values: W.days.map((s) => (s.d > t ? null : dayRate(s))), color: 'var(--accent-line)' }], dl)}</div>
+    <div class="card"><div class="card-head"><h2>Évolution · 8 semaines</h2><span class="sub">taux d'exécution</span></div>
+      ${lineChart([{ values: trend.map((x) => x.rate), color: 'var(--pos)' }], trend.map((x) => 'S' + weekNum(x.w)), { h: 300, w: 400 })}</div>
   </div>
 
-  <section class="focus-card section-gap">
-    ${WAVES}
-    <div><div class="eyebrow" style="color:var(--sidebar-muted)">Pensée du jour</div><p class="quote">${esc(q)}</p></div>
-    <div class="score">
-      ${scoreRing(st.ratio, st.total ? `${st.done}/${st.total}` : '—', 'Tâches', 'var(--ring-work)')}
-      ${scoreRing(pToday.length / target, `${pToday.length}/${target}`, 'Focus', 'var(--ring-long)')}
-      ${scoreRing(avgGoal, pct(avgGoal), 'Goals', 'var(--ring-short)')}
-    </div>
-  </section>`;
+  <h2 class="sec-title">Jour par jour</h2>
+  <div class="week-grid">${W.days.map((s, i) => {
+    const r = s.d > t && !s.done ? null : dayRate(s), list = todosOf(s.d).filter((x) => !x.moved).sort((a, b) => a.done - b.done || prioRank(a.prio) - prioRank(b.prio));
+    return `<div class="card day-card ${s.d === t ? 'today' : ''} ${s.d < t ? 'past' : ''}">
+      <div class="day-head">${miniRing(r, rateColor(r))}<div style="flex:1;min-width:0"><b>${fmtDow(s.d).replace(/^./, (c) => c.toUpperCase())}</b>
+        <div class="small muted">${s.done}/${s.total} tâche(s)${s.focus ? ` · ${fmtFocus(s.focus)} focus` : ''}</div></div>
+        ${s.d === t ? '<span class="badge info">Aujourd\'hui</span>' : ''}</div>
+      ${bar(r || 0, rateColor(r))}
+      <div class="list">${list.length ? list.map((x) => todoItem(x, s.d, true)).join('') : `<div class="small muted" style="padding:6px 2px">${s.d < t ? 'Aucune tâche ce jour-là.' : 'Rien de prévu.'}</div>`}</div>
+      <form class="inline-form day-add" data-form="addTodo" data-date="${s.d}"><input name="text" placeholder="+ Tâche…" autocomplete="off" required/></form>
+      <a class="link small" href="#day" data-act="goDay" data-date="${s.d}">Ouvrir la journée →</a></div>`; }).join('')}</div>`;
 };
+const fmtFocus = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? pad(m % 60) : ''}` : `${m} min`);
 
 function scoreRing(v, label, name, color) {
   const r = 42, c = 2 * Math.PI * r;
@@ -631,7 +585,7 @@ views.wallet = () => {
       <div class="card-head"><h2>Nouvelle transaction</h2></div>
       <form data-form="addTx" class="form-grid">
         <label>Type<select name="type" data-change="txType"><option value="expense">Dépense</option><option value="income">Revenu</option></select></label>
-        <label>Montant (${esc(S.settings.currency)})<input name="amount" type="number" step="0.01" min="0" required placeholder="0,00"/></label>
+        <label>Montant (${esc(S.settings.currency)})<input name="amount" type="number" step="${curDecimals() ? '0.01' : '1'}" min="0" required placeholder="0"/></label>
         <label>Catégorie<select name="category" id="txCat">${S.categories.expense.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
         <label>Date<input name="date" type="date" value="${mk === monthKey(today()) ? today() : mk + '-01'}" required/></label>
         <label style="grid-column:1/-1">Description<input name="note" placeholder="Courses, loyer, resto…"/></label>
@@ -733,7 +687,7 @@ views.calendar = () => {
       <div class="list" style="margin-bottom:14px">${selTodos.length ? selTodos.map((x) => todoItem(x, sel, true)).join('') : '<div class="muted small">Aucune tâche.</div>'}</div>
       ${selTx.length ? `<h3 style="margin-bottom:8px">Transactions</h3><div class="list" style="margin-bottom:14px">${selTx.map((x) => `<div class="item"><span class="txt">${esc(x.note || x.category)}</span>
         <span class="tx-amt ${x.type === 'income' ? 'pos' : 'neg'}">${x.type === 'income' ? '+' : '−'}${money(x.amount)}</span></div>`).join('')}</div>` : ''}
-      ${selPomo.length ? `<div class="muted small">🍅 ${selPomo.length} pomodoro(s) · ${selPomo.reduce((a, s) => a + s.minutes, 0)} min de focus</div>` : ''}
+      ${selPomo.length ? `<div class="muted small">🎯 ${selPomo.length} session(s) de focus ·${selPomo.reduce((a, s) => a + s.minutes, 0)} min de focus</div>` : ''}
     </div>
   </div>`;
 };
@@ -752,6 +706,7 @@ function pStart() {
   P.endAt = Date.now() + P.remaining * 1000;
   P.running = true;
   clearInterval(P.iv); P.iv = setInterval(pTick, 250);
+  if (P.mode === 'work' && typeof musicOnFocusStart === 'function') musicOnFocusStart();
   if (S.pomodoro.settings.notify && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission();
   pUpdate();
 }
@@ -780,7 +735,7 @@ function pComplete(log) {
     if (s.sound) beep();
     const msg = P.mode === 'work' ? 'Session terminée ! Prends une pause ☕' : 'Pause terminée, on s\'y remet 💪';
     toast(msg);
-    if (s.notify && 'Notification' in window && Notification.permission === 'granted') new Notification('Système — Pomodoro', { body: msg });
+    if (s.notify && 'Notification' in window && Notification.permission === 'granted') new Notification('Système — Focus', { body: msg });
   }
   P.mode = next; P.remaining = modeSecs(next);
   if (s.autoStart && log) pStart();
@@ -802,8 +757,13 @@ function beep() {
 function pUpdate() {
   const rem = P.remaining ?? modeSecs(P.mode);
   const total = modeSecs(P.mode) || 1;
-  const tEl = $('#pomoTime'); if (tEl) tEl.firstChild.textContent = fmtTimer(rem);
-  const ring = $('#pomoRing'); if (ring) ring.style.strokeDashoffset = CIRC * (1 - rem / total);
+  // horloge à volets : on n'anime que la carte dont la valeur change
+  [['#flipMM', pad(Math.floor(rem / 60))], ['#flipSS', pad(rem % 60)]].forEach(([sel, v]) => {
+    const el = $(sel); if (!el || el.textContent === v) return;
+    el.textContent = v; const card = el.parentElement; card.classList.remove('flip'); void card.offsetWidth; card.classList.add('flip');
+  });
+  const prog = $('#pomoProg'); if (prog) prog.style.width = `${(1 - rem / total) * 100}%`;
+  const md = $('#pomoMode'); if (md) md.textContent = MODE_LABEL[P.mode] + (P.label ? ' · ' + P.label : '');
   const btn = $('#pomoStart'); if (btn) btn.textContent = P.running ? '⏸ Pause' : '▶ Démarrer';
   const mini = $('#miniTimer');
   const active = P.running || (P.remaining != null && P.remaining !== modeSecs(P.mode));
@@ -828,9 +788,15 @@ views.pomodoro = () => {
   <div class="grid g3">
     <div class="card span2"><div class="pomo">
       <div class="tabs">${Object.entries(MODE_LABEL).map(([k, l]) => `<button class="${P.mode === k ? 'active' : ''}" data-act="pMode" data-m="${k}">${l}</button>`).join('')}</div>
-      <div class="ring ${P.mode}"><svg viewBox="0 0 260 260"><circle class="track" cx="130" cy="130" r="${R}"/>
-        <circle id="pomoRing" class="prog" cx="130" cy="130" r="${R}" stroke-dasharray="${CIRC}" stroke-dashoffset="${CIRC * (1 - rem / (modeSecs(P.mode) || 1))}"/></svg>
-        <div class="time" id="pomoTime">${fmtTimer(rem)}<small>${MODE_LABEL[P.mode]}</small></div></div>
+      <div class="flip-stage ${P.mode}" id="flipStage">
+        <div class="flip-clock">
+          <div class="flip-card"><span id="flipMM">${pad(Math.floor(rem / 60))}</span></div>
+          <div class="flip-card"><span id="flipSS">${pad(rem % 60)}</span></div>
+        </div>
+        <div class="flip-progress"><div id="pomoProg" style="width:${(1 - rem / (modeSecs(P.mode) || 1)) * 100}%"></div></div>
+        <div class="flip-mode" id="pomoMode">${MODE_LABEL[P.mode]}${P.label ? ' · ' + esc(P.label) : ''}</div>
+        <button class="icon-btn flip-full" data-act="focusFull" title="Plein écran">${svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')}</button>
+      </div>
       <div class="pomo-dots">${Array.from({ length: s.every }, (_, i) => `<span class="${i < P.cycle % s.every ? 'on' : ''}"></span>`).join('')}</div>
       <div class="row" style="justify-content:center;width:min(480px,100%);flex-wrap:nowrap">
         <input id="pomoLabel" data-input="pomoLabel" value="${esc(P.label)}" placeholder="Sur quoi tu travailles ?" style="flex:1;text-align:center"/>
@@ -880,7 +846,7 @@ views.settings = () => `
     <div class="card"><div class="card-head"><h2>Profil</h2></div>
       <form data-form="settings" class="form-grid">
         <label>Prénom<input name="name" value="${esc(S.settings.name)}"/></label>
-        <label>Devise<input name="currency" value="${esc(S.settings.currency)}" maxlength="4"/></label>
+        <label>Devise <span class="small muted">(code ISO : XOF, EUR, USD…)</span><input name="currency" value="${esc(S.settings.currency)}" maxlength="4"/></label>
         <label style="grid-column:1/-1">Catégories de dépenses (séparées par des virgules)<textarea name="expense" rows="3">${esc(S.categories.expense.join(', '))}</textarea></label>
         <label style="grid-column:1/-1">Catégories de revenus<textarea name="income" rows="2">${esc(S.categories.income.join(', '))}</textarea></label>
         <button class="btn primary" style="grid-column:1/-1">Enregistrer</button>
@@ -891,7 +857,7 @@ views.settings = () => `
         <label class="btn" style="text-align:center">Importer une sauvegarde<input type="file" accept="application/json,.json" data-change="importData" hidden/></label>
         <button class="btn danger" data-act="resetData">Tout effacer</button>
       </div>
-      <p class="muted small" style="margin-top:14px">${S.goals.length} goals · ${S.objectives.length} objectifs · ${Object.values(S.todos).reduce((a, l) => a + l.length, 0)} tâches · ${S.transactions.length} transactions · ${S.events.length} événements · ${S.pomodoro.sessions.length} pomodoros</p>
+      <p class="muted small" style="margin-top:14px">${S.goals.length} goals · ${S.objectives.length} objectifs · ${Object.values(S.todos).reduce((a, l) => a + l.length, 0)} tâches · ${S.transactions.length} transactions · ${S.events.length} événements · ${S.pomodoro.sessions.length} sessions de focus</p>
     </div>
   </div>`;
 
@@ -901,6 +867,7 @@ views.settings = () => `
 function render() {
   if (typeof ensureDomains === 'function') ensureDomains();
   if (typeof ensureNews === 'function') ensureNews();
+  if (typeof ensureMusic === 'function') ensureMusic();
   const v = views[ui.view] ? ui.view : 'dashboard';
   const theme = S.settings.theme || 'night';
   document.documentElement.dataset.theme = theme;
@@ -928,6 +895,7 @@ const goal = (id) => S.goals.find((g) => g.id === id);
 
 const actions = {
   closeModal,
+  dashWeek: (el) => { const n = +el.dataset.n; ui.dashWeek = n ? addDays(ui.dashWeek || mondayOf(today()), n) : null; render(); },
   setTheme: (el) => { S.settings.theme = el.dataset.t; save(); render(); },
   startFocus: () => {
     if (!P.running) { if (P.mode !== 'work') { P.mode = 'work'; P.remaining = modeSecs('work'); } pStart(); }
@@ -1106,7 +1074,7 @@ const forms = {
     save(); render(); toast('Réglages enregistrés');
   },
   settings: (f) => {
-    S.settings.name = f.elements.name.value.trim(); S.settings.currency = f.currency.value.trim() || '€';
+    S.settings.name = f.elements.name.value.trim(); S.settings.currency = f.currency.value.trim().toUpperCase() || 'XOF';
     const split = (s) => [...new Set(s.split(',').map((x) => x.trim()).filter(Boolean))];
     S.categories.expense = split(f.expense.value).length ? split(f.expense.value) : DEFAULT().categories.expense;
     S.categories.income = split(f.income.value).length ? split(f.income.value) : DEFAULT().categories.income;
