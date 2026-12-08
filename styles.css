@@ -1,5 +1,5 @@
 /* =========================================================
-   Workin — design system
+   Système — design system
    3 thèmes : Papier (clair, chaud) · Tableau (noir/blanc, jade) · Nuit (sombre)
    ========================================================= */
 
@@ -517,7 +517,7 @@ input[type="color"] { padding: 3px; height: 40px; width: 52px; cursor: pointer; 
    ========================================================= */
 .list { display: flex; flex-direction: column; gap: 2px; }
 .item {
-  display: flex; align-items: center; gap: 12px;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; row-gap: 6px;
   padding: 10px 10px; border-radius: var(--r);
   border-bottom: 1px solid var(--hairline);
   transition: background .12s;
@@ -526,7 +526,7 @@ input[type="color"] { padding: 3px; height: 40px; width: 52px; cursor: pointer; 
 .item:hover { background: var(--surface-3); }
 [data-theme="board"] .card .item { background: #fff; border-bottom: none; margin-bottom: 4px; border-radius: 10px; }
 [data-theme="board"] .card .item:hover { background: #fafafa; }
-.item .txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.item .txt { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 .item.done .txt { text-decoration: line-through; text-decoration-color: var(--faint); color: var(--faint); }
 .item.moved { opacity: .5; }
 .item .actions { display: flex; gap: 0; opacity: 0; transition: opacity .15s; }
@@ -729,7 +729,7 @@ kbd {
   .card-head { flex-wrap: wrap; }
   .cal .cell { min-height: 58px; }
   .cal .chip { display: none; }
-  .cat-row { grid-template-columns: 90px 1fr 120px; }
+  .cat-row { grid-template-columns: minmax(64px, auto) minmax(40px, 1fr) auto; gap: 10px; }
   .form-grid { grid-template-columns: 1fr; }
   .item .actions { opacity: 1; }
 }
@@ -903,3 +903,30 @@ kbd {
   .backup-banner { flex-wrap: wrap; }
 }
 @media (max-width: 760px) { .search-btn .lbl { display: none; } }
+
+/* ---------- Workspace & News : onglets ---------- */
+.ws-tabs { --dom: var(--accent); }
+[data-theme="night"] .ws-tabs { --dom: #22d3ee; }
+.dom-tabs a {
+  color: var(--muted); font-weight: 500; padding: 11px 15px; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  white-space: nowrap; transition: color .15s, border-color .15s; text-decoration: none;
+}
+.dom-tabs a:hover { color: var(--text); }
+.dom-tabs a.active { color: var(--text); border-bottom-color: var(--dom); }
+
+/* ---------- News ---------- */
+.news-list { display: flex; flex-direction: column; }
+.news-item { display: flex; flex-direction: column; gap: 6px; padding: 14px 4px 14px 14px; border-bottom: 1px solid var(--hairline); border-left: 3px solid var(--c); margin-bottom: 2px; }
+.news-item:last-child { border-bottom-color: transparent; }
+.news-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.news-title { font-weight: 600; font-size: 15px; line-height: 1.4; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
+a.news-title:hover { text-decoration: underline; }
+.news-desc { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.news-note { margin-top: 4px; color: var(--text); }
+
+/* ---------- Brainstorm ---------- */
+.kcard.idea.explore { border-left-color: var(--warn); }
+.kcard.idea.keep { border-left-color: var(--pos); }
+.idea-conv { gap: 6px; flex-wrap: wrap; padding-top: 4px; }
+.idea-conv .btn { padding: 3px 9px; font-size: 12px; }
+details.card > summary { cursor: pointer; font-weight: 600; }

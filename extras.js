@@ -1,5 +1,5 @@
 /* =========================================================
-   Workin — extras
+   Système — extras
    · Palette de commandes / recherche globale (Ctrl+K ou /)
    · Rappel de sauvegarde
    ========================================================= */
@@ -7,7 +7,7 @@
 // ---------- Rappel de sauvegarde ----------
 function hasData() {
   return S.goals.length || S.objectives.length || S.transactions.length || S.events.length || Object.keys(S.todos).length
-    || Object.values(S.domains || {}).some((d) => d.roadmap.length || d.certs.length || d.ventures.length || d.skills.length || d.schedule.length);
+    || Object.values(S.domains || {}).some((d) => d.roadmap.length || d.certs.length || d.ventures.length || d.skills.length || d.schedule.length || (d.ideas || []).length);
 }
 function backupBanner() {
   if (!hasData()) return '';
@@ -39,14 +39,18 @@ function quickTodo() {
 }
 function paletteBase() {
   const pages = [
-    ['Tableau de bord', '#dashboard'], ['Ma journée', '#day'], ['Goals long terme', '#goals'], ['Objectifs', '#objectives'],
-    ['Calendrier', '#calendar'], ['Portefeuille', '#wallet'], ['Pomodoro', '#pomodoro'], ['Paramètres', '#settings'],
+    ['Tableau de bord', '#dashboard'], ['Workspace › Focus & minuteurs', '#workspace'], ['Workspace › Journée & journal', '#day'],
+    ['Workspace › Emploi du temps', '#planning'], ['Workspace › Calendrier', '#calendar'],
+    ['Goals long terme (tous domaines)', '#goals'], ['Objectifs (tous domaines)', '#objectives'], ['Portefeuille', '#wallet'], ['Paramètres', '#settings'],
   ].map(([l, h]) => ({ label: l, kind: 'Page', run: () => go(h) }));
+  [['feed', 'Fil d\'actus'], ['saved', 'Ma veille'], ['sources', 'Sources']].forEach(([t, l]) => pages.push({ label: `News › ${l}`, kind: 'Page', run: () => go('#news', () => (ui.newsTab = t)) }));
   for (const k in DOMAINS) DOMAINS[k].tabs.forEach(([t, l]) => pages.push({ label: `${DOMAINS[k].name} › ${l}`, kind: 'Page', color: DOMAINS[k].color, run: () => go('#' + k, () => (ui.domTab[k] = t)) }));
   const acts = [
     ['Nouvelle tâche du jour', quickTodo], ['Nouveau goal', () => goalForm()], ['Nouvel objectif', () => objForm()],
     ['Lancer un focus (pomodoro)', () => actions.startFocus()], ['Nouvelle certification', () => certForm()],
     ['Nouveau business', () => ventForm()], ['Nouvelle compétence', () => skillForm()],
+    ['Nouvelle idée · Cyber', () => ideaForm('cyber')], ['Nouvelle idée · Business', () => ideaForm('business')], ['Nouvelle idée · Skills', () => ideaForm('skills')],
+    ['Ajouter un article à ma veille', () => newsItemForm()],
     ['Créneau emploi du temps · Cyber', () => slotForm('cyber')], ['Créneau emploi du temps · Business', () => slotForm('business')], ['Créneau emploi du temps · Skills', () => slotForm('skills')],
     ['Nouvel événement au calendrier', () => go('#calendar', () => (ui.calSel = today()))],
     ['Exporter mes données', () => actions.exportData()],
@@ -58,20 +62,22 @@ function paletteData() {
   const out = [];
   const t = today();
   Object.entries(S.todos).forEach(([d, l]) => { if (daysBetween(d, t) > 120) return; l.forEach((x) => !x.moved && out.push({ label: x.text, kind: 'Tâche', sub: d === t ? 'aujourd\'hui' : fmtShort(d), done: x.done, run: () => { ui.day = d; go('#day'); } })); });
-  S.goals.forEach((g) => out.push({ label: g.title, kind: 'Goal', sub: pct(goalProgress(g)), color: g.color, run: () => (g.domain && DOMAINS[g.domain] ? go('#' + g.domain, () => (ui.domTab[g.domain] = 'goals')) : go('#goals', () => { ui.goalFilter = 'all'; ui.goalDomain = 'all'; })) }));
+  S.goals.forEach((g) => out.push({ label: g.title, kind: 'Goal', sub: pct(goalProgress(g)), color: g.color, run: () => (g.domain && DOMAINS[g.domain] ? go('#' + g.domain, () => (ui.domTab[g.domain] = 'objectives')) : go('#goals', () => { ui.goalFilter = 'all'; ui.goalDomain = 'all'; })) }));
   S.objectives.forEach((o) => out.push({ label: o.title, kind: 'Objectif', sub: o.deadline ? fmtShort(o.deadline) : '', done: o.done, run: () => go('#objectives', () => { ui.objFilter = 'all'; ui.goalDomain = 'all'; }) }));
   S.events.forEach((e) => out.push({ label: e.title, kind: 'Événement', sub: fmtShort(e.date), color: e.color, run: () => go('#calendar', () => { ui.calSel = e.date; ui.calMonth = monthKey(e.date); }) }));
   for (const k in DOMAINS) {
     const d = D(k), c = DOMAINS[k].color, tab = (tb) => () => go('#' + k, () => (ui.domTab[k] = tb));
-    d.roadmap.forEach((r) => out.push({ label: r.title, kind: 'Roadmap', sub: DOMAINS[k].short, color: c, done: r.status === 'done', run: tab('learn') }));
-    d.resources.forEach((r) => out.push({ label: r.title, kind: 'Ressource', sub: DOMAINS[k].short, color: c, run: tab('learn') }));
-    d.schedule.forEach((s) => out.push({ label: s.title, kind: 'Créneau', sub: `${DAYS[s.day]} ${s.start}`, color: c, run: tab('schedule') }));
-    d.notes.forEach((n) => out.push({ label: n.text, kind: 'Note', sub: DOMAINS[k].short, color: c, run: tab('learn') }));
+    d.roadmap.forEach((r) => out.push({ label: r.title, kind: 'Roadmap', sub: DOMAINS[k].short, color: c, done: r.status === 'done', run: tab('plans') }));
+    d.resources.forEach((r) => out.push({ label: r.title, kind: 'Ressource', sub: DOMAINS[k].short, color: c, run: tab('plans') }));
+    d.schedule.forEach((s) => out.push({ label: s.title, kind: 'Créneau', sub: `${DAYS[s.day]} ${s.start}`, color: c, run: () => go('#planning', () => (ui.planFilter = k)) }));
+    d.notes.forEach((n) => out.push({ label: n.text, kind: 'Note', sub: DOMAINS[k].short, color: c, run: tab('brainstorm') }));
+    d.ideas.forEach((x) => out.push({ label: x.text, kind: 'Idée', sub: x.cat || DOMAINS[k].short, color: c, done: x.status === 'drop', run: tab('brainstorm') }));
   }
   D('cyber').certs.forEach((x) => out.push({ label: x.name, kind: 'Certif', sub: CERT_STATUS[x.status][0], color: DOMAINS.cyber.color, run: () => go('#cyber', () => (ui.domTab.cyber = 'certs')) }));
   D('cyber').achievements.forEach((x) => out.push({ label: x.title, kind: 'Achievement', sub: fmtShort(x.date), color: DOMAINS.cyber.color, run: () => go('#cyber', () => (ui.domTab.cyber = 'certs')) }));
   D('business').ventures.forEach((x) => out.push({ label: x.name, kind: 'Business', sub: VENT_STATUS[x.status][0], color: DOMAINS.business.color, run: () => go('#business', () => (ui.domTab.business = 'ventures')) }));
   D('skills').skills.forEach((x) => out.push({ label: x.name, kind: 'Compétence', sub: LEVELS[x.level], color: DOMAINS.skills.color, run: () => go('#skills', () => (ui.domTab.skills = 'skills')) }));
+  S.news.saved.forEach((x) => out.push({ label: x.title, kind: 'Veille', sub: x.read ? 'lu' : 'à lire', color: DOMAINS[x.domain]?.color, done: x.read, run: () => go('#news', () => (ui.newsTab = 'saved')) }));
   S.transactions.forEach((x) => out.push({ label: x.note || x.category, kind: x.type === 'income' ? 'Revenu' : 'Dépense', sub: money(x.amount), run: () => go('#wallet', () => (ui.walletMonth = monthKey(x.date))) }));
   return out;
 }

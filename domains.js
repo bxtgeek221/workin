@@ -1,29 +1,48 @@
 /* =========================================================
-   Workin — Domaines : Parcours cyber · Business · Skills
-   Chaque domaine a : vue d'ensemble, goals & objectifs,
-   apprentissage (roadmap long terme, planning semaine,
-   ressources, leçons), emploi du temps hebdo + un onglet
-   spécifique (certifs & achievements / mes business / compétences).
+   Système — Domaines : Parcours cyber · Business · Skills
+   Chaque domaine a la même structure, adaptée à son objectif :
+   Statistiques · Objectifs · onglet spécifique (certifications /
+   mes business / compétences) · Plans d'action · Brainstorm.
+   L'emploi du temps des domaines est réuni dans le Workspace.
    ========================================================= */
 
 const DOMAINS = {
   cyber: {
     name: 'Parcours cyber', short: 'Cyber', color: '#22d3ee', eyebrow: 'Domaine · Cybersécurité',
-    desc: 'Ton chemin en cybersécurité : goals, roadmap d\'apprentissage, emploi du temps, certifications et achievements.',
-    tabs: [['overview', 'Vue d\'ensemble'], ['goals', 'Goals & objectifs'], ['learn', 'Apprentissage'], ['schedule', 'Emploi du temps'], ['certs', 'Certifs & achievements']],
+    desc: 'Ton chemin en cybersécurité : statistiques, objectifs, certifications à passer, plans d\'action et brainstorm.',
+    tabs: [['stats', 'Statistiques'], ['objectives', 'Objectifs'], ['certs', 'Certifications'], ['plans', 'Plans d\'action'], ['brainstorm', 'Brainstorm']],
+    brainstorm: {
+      intro: 'Projets, labs, outils, write-ups, sujets de recherche… note tout, trie ensuite.',
+      placeholder: 'Ex : monter un homelab Active Directory, écrire un write-up HTB…',
+      cats: ['Projet', 'Lab / CTF', 'Outil', 'Write-up', 'Recherche', 'Certification', 'Autre'],
+      convert: ['Certif', 'Ajouter comme certification prévue'],
+    },
   },
   business: {
     name: 'Business', short: 'Business', color: '#fbbf24', eyebrow: 'Domaine · Entrepreneuriat',
-    desc: 'Les business sur lesquels tu travailles, ceux à lancer ensuite, tes apprentissages et ton organisation.',
-    tabs: [['overview', 'Vue d\'ensemble'], ['ventures', 'Mes business'], ['goals', 'Goals & objectifs'], ['learn', 'Apprentissage'], ['schedule', 'Emploi du temps']],
+    desc: 'Tes business en cours et à lancer, tes objectifs, tes plans d\'action et ton brainstorm d\'idées.',
+    tabs: [['stats', 'Statistiques'], ['objectives', 'Objectifs'], ['ventures', 'Mes business'], ['plans', 'Plans d\'action'], ['brainstorm', 'Brainstorm']],
+    brainstorm: {
+      intro: 'Idées de business, offres, canaux d\'acquisition, partenariats… capture-les avant qu\'elles s\'envolent.',
+      placeholder: 'Ex : offre d\'audit sécurité pour PME, newsletter payante…',
+      cats: ['Idée de business', 'Offre', 'Marketing', 'Vente', 'Partenariat', 'Process', 'Autre'],
+      convert: ['Business', 'Ajouter comme business à lancer (idée)'],
+    },
   },
   skills: {
     name: 'Skills', short: 'Skills', color: '#a78bfa', eyebrow: 'Domaine · Compétences',
-    desc: 'Tes compétences actuelles, ce que tu vas apprendre, tes goals et ton planning pour progresser.',
-    tabs: [['overview', 'Vue d\'ensemble'], ['skills', 'Compétences'], ['goals', 'Goals & objectifs'], ['learn', 'Apprentissage'], ['schedule', 'Emploi du temps']],
+    desc: 'Tes compétences, ce que tu vas apprendre, tes objectifs, tes plans d\'action et tes idées pour progresser.',
+    tabs: [['stats', 'Statistiques'], ['objectives', 'Objectifs'], ['skills', 'Compétences'], ['plans', 'Plans d\'action'], ['brainstorm', 'Brainstorm']],
+    brainstorm: {
+      intro: 'Compétences à explorer, méthodes d\'apprentissage, projets pratiques, habitudes à installer…',
+      placeholder: 'Ex : apprendre Rust en codant un scanner de ports…',
+      cats: ['Compétence', 'Méthode', 'Projet pratique', 'Ressource', 'Habitude', 'Autre'],
+      convert: ['Compétence', 'Ajouter comme compétence à apprendre'],
+    },
   },
 };
-const DOM_DEFAULT = () => ({ roadmap: [], weekly: {}, schedule: [], resources: [], notes: [], certs: [], achievements: [], ventures: [], skills: [] });
+const DOM_DEFAULT = () => ({ roadmap: [], weekly: {}, schedule: [], resources: [], notes: [], certs: [], achievements: [], ventures: [], skills: [], ideas: [] });
+const IDEA_COLS = [['raw', 'Idées brutes'], ['explore', 'À creuser'], ['keep', 'Retenues']];
 function ensureDomains() {
   S.domains = S.domains || {};
   for (const k in DOMAINS) S.domains[k] = Object.assign(DOM_DEFAULT(), S.domains[k] || {});
@@ -75,7 +94,8 @@ const findIn = (arr, id) => arr.find((x) => x.id === id);
 const statCard = (lbl, val, sub = '', v = null, color = 'var(--dom)') =>
   `<div class="card stat"><div class="lbl">${lbl}</div><div class="val">${val}</div>${v !== null ? bar(v, color) : ''}${sub ? `<div class="small muted" style="margin-top:8px">${sub}</div>` : ''}</div>`;
 
-ui.domTab = { cyber: 'overview', business: 'overview', skills: 'overview' };
+ui.domTab = { cyber: 'stats', business: 'stats', skills: 'stats' };
+ui.ideaCat = { cyber: '', business: '', skills: '' };
 ui.domWeek = {};
 const curWeek = (k) => ui.domWeek[k] || weekStart(today());
 
@@ -88,13 +108,14 @@ for (const k in DOMAINS) {
 }
 function domainView(k) {
   const cfg = DOMAINS[k];
-  if (!cfg.tabs.some(([t]) => t === ui.domTab[k])) ui.domTab[k] = 'overview';
+  if (!cfg.tabs.some(([t]) => t === ui.domTab[k])) ui.domTab[k] = 'stats';
   const tab = ui.domTab[k];
-  const body = { overview: domOverview, goals: domGoalsTab, learn: domLearn, schedule: domSchedule, certs: cyberCerts, ventures: bizVentures, skills: skillsTab }[tab](k);
+  const body = { stats: domStats, objectives: domGoalsTab, plans: domPlans, brainstorm: domBrainstorm, certs: cyberCerts, ventures: bizVentures, skills: skillsTab }[tab](k);
   const head = {
-    goals: `<button class="btn primary" data-act="domNewGoal" data-k="${k}">${I.plus} Nouveau goal</button>`,
-    learn: `<button class="btn primary" data-act="rmNew" data-k="${k}">${I.plus} Étape de roadmap</button>`,
-    schedule: `<button class="btn primary" data-act="slotNew" data-k="${k}">${I.plus} Créneau</button>`,
+    stats: `<a class="btn" href="#planning" data-act="planFor" data-k="${k}">${I.clock} Emploi du temps</a>`,
+    objectives: `<button class="btn" data-act="domNewObj" data-k="${k}">${I.plus} Objectif</button><button class="btn primary" data-act="domNewGoal" data-k="${k}">${I.plus} Nouveau goal</button>`,
+    plans: `<button class="btn primary" data-act="rmNew" data-k="${k}">${I.plus} Étape du plan</button>`,
+    brainstorm: `<button class="btn primary" data-act="ideaNew" data-k="${k}">${I.plus} Nouvelle idée</button>`,
     certs: `<button class="btn primary" data-act="certNew">${I.plus} Certification</button>`,
     ventures: `<button class="btn primary" data-act="ventNew">${I.plus} Business</button>`,
     skills: `<button class="btn primary" data-act="skillNew">${I.plus} Compétence</button>`,
@@ -105,32 +126,62 @@ function domainView(k) {
     ${body}</div>`;
 }
 
-// ---------- Vue d'ensemble ----------
-function domOverview(k) {
+// ---------- Statistiques ----------
+function domStats(k) {
   const d = D(k), t = today(), w = weekStart(t);
   const goals = domGoals(k).filter((g) => g.status === 'active');
+  const objs = domObjs(k), objDone = objs.filter((o) => o.done).length;
+  const late = objs.filter((o) => !o.done && o.deadline && o.deadline < t);
   const wt = weekTasks(k, w), wd = wt.filter((x) => x.done).length;
-  const done = d.roadmap.filter((r) => r.status === 'done').length;
-  const nextSteps = d.roadmap.filter((r) => r.status !== 'done')
-    .sort((a, b) => (a.status === 'doing' ? 0 : 1) - (b.status === 'doing' ? 0 : 1) || byTarget(a, b)).slice(0, 6);
+  const rmDone = d.roadmap.filter((r) => r.status === 'done').length;
+  const sess = S.pomodoro.sessions.filter((x) => x.domain === k);
+  const focusAll = sess.reduce((a, x) => a + x.minutes, 0);
+  const ideasOpen = d.ideas.filter((i) => i.status !== 'drop').length;
+  let special;
+  if (k === 'cyber') { const ob = d.certs.filter((c) => c.status === 'obtained').length; special = statCard('Certifications', `${ob}<small> / ${d.certs.length}</small>`, `${d.certs.filter((c) => c.status === 'prep').length} en préparation · ${d.achievements.length} achievement(s)`, d.certs.length ? ob / d.certs.length : 0, 'var(--pos)'); }
+  else if (k === 'business') { const act = d.ventures.filter((v) => v.status === 'active'); special = statCard('Revenu mensuel', `<span class="pos">${money(act.reduce((a, v) => a + (+v.revenue || 0), 0))}</span>`, `${act.length} business actif(s) · ${d.ventures.filter((v) => v.status === 'launch' || v.status === 'idea').length} à lancer`); }
+  else { const avg = d.skills.length ? d.skills.reduce((a, s) => a + s.level, 0) / d.skills.length : 0; special = statCard('Niveau moyen', `${avg.toFixed(1)}<small> / 5</small>`, `${d.skills.filter((s) => skillStatus(s) === 'mastered').length}/${d.skills.length} compétence(s) maîtrisée(s)`, avg / 5); }
+
+  // Focus sur 8 semaines (pomodoro de ce domaine)
+  const weeks = Array.from({ length: 8 }, (_, i) => addDays(w, (i - 7) * 7));
+  const wMin = weeks.map((ws) => sess.filter((x) => x.date >= ws && x.date < addDays(ws, 7)).reduce((a, x) => a + x.minutes, 0));
+  const maxW = Math.max(60, ...wMin);
+  // Objectifs par période
+  const perPeriod = Object.entries(PERIODS).map(([p, l]) => { const all = objs.filter((o) => (o.period || 'custom') === p); return [l, all.filter((o) => o.done).length, all.length]; }).filter(([, , n]) => n);
+  // Échéances à 30 jours
+  const until = addDays(t, 30), inR = (x) => x && x <= until;
+  const dl = [
+    ...objs.filter((o) => !o.done && inR(o.deadline)).map((o) => ({ date: o.deadline, title: '🚩 ' + o.title })),
+    ...goals.filter((g) => inR(g.deadline)).map((g) => ({ date: g.deadline, title: '🎯 ' + g.title })),
+    ...domainCalendarItems('0000-01-01', until).filter((x) => x.color === DOMAINS[k].color),
+  ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8);
+
   return `
   <div class="grid g4 mb">
+    ${statCard('Objectifs atteints', `${objDone}<small> / ${objs.length}</small>`, objs.length ? `${pct(objDone / objs.length)} de réussite` : 'Aucun objectif encore', objs.length ? objDone / objs.length : 0, 'var(--pos)')}
+    ${statCard('En retard', `<span class="${late.length ? 'neg' : ''}">${late.length}</span>`, late.length ? 'objectif(s) à rattraper' : 'Tout est dans les temps')}
     ${statCard('Goals actifs', `${goals.length}`, goals.length ? `Progression moyenne ${pct(avgGoals(goals))}` : 'Aucun goal pour l\'instant', goals.length ? avgGoals(goals) : null)}
-    ${statCard('Roadmap', `${done}<small> / ${d.roadmap.length}</small>`, 'étapes terminées', roadmapRatio(k))}
-    ${statCard(`Semaine ${isoWeek(t)}`, `${wd}<small> / ${wt.length}</small>`, 'tâches de la semaine faites', wt.length ? wd / wt.length : 0)}
-    ${statCard('Focus cette semaine', `${fmtDur(focusWeek(k))}<small> / ${fmtDur(schedMinutes(k))}</small>`, `réel (pomodoro) vs planifié · ${d.schedule.length} créneau(x)`, schedMinutes(k) ? focusWeek(k) / schedMinutes(k) : 0)}
+    ${special}
+    ${statCard('Plan d\'action', `${rmDone}<small> / ${d.roadmap.length}</small>`, 'étapes terminées', roadmapRatio(k))}
+    ${statCard(`Semaine ${isoWeek(t)}`, `${wd}<small> / ${wt.length}</small>`, 'actions de la semaine faites', wt.length ? wd / wt.length : 0)}
+    ${statCard('Focus cette semaine', `${fmtDur(focusWeek(k))}<small> / ${fmtDur(schedMinutes(k))}</small>`, 'réel (pomodoro) vs planifié', schedMinutes(k) ? focusWeek(k) / schedMinutes(k) : 0)}
+    ${statCard('Focus total', fmtDur(focusAll), `${sess.length} session(s) · ${ideasOpen} idée(s) en brainstorm`)}
   </div>
   <div class="grid g2">
+    <div class="card"><div class="card-head"><h2>Objectifs par période</h2><span class="sub">${objDone}/${objs.length} atteints</span><span class="spacer"></span><button class="btn sm ghost" data-act="domTab" data-k="${k}" data-t="objectives">Objectifs ${I.arrow}</button></div>
+      ${perPeriod.length ? perPeriod.map(([l, dn, n]) => `<div class="cat-row"><span>${l}</span>${bar(dn / n, 'var(--dom)')}<span class="amt">${dn} / ${n}</span></div>`).join('')
+        : '<div class="empty">Fixe tes premiers objectifs pour voir tes statistiques.</div>'}
+      ${late.length ? `<h3 style="margin:16px 0 8px">En retard</h3><div class="list">${late.slice(0, 4).map(objItem).join('')}</div>` : ''}</div>
+    <div class="card"><div class="card-head"><h2>Focus · 8 semaines</h2><span class="sub">${fmtDur(wMin.reduce((a, b) => a + b, 0))} au total</span></div>
+      <div class="bars">${weeks.map((ws, i) => `<div class="b ${i === 7 ? 'today' : ''}" title="Semaine ${isoWeek(ws)} : ${fmtDur(wMin[i])}"><div style="height:${(wMin[i] / maxW) * 100}%;background:var(--dom)"></div><span>S${isoWeek(ws)}</span></div>`).join('')}</div></div>
+    <div class="card"><div class="card-head"><h2>Progression des goals</h2><span class="spacer"></span><button class="btn sm ghost" data-act="domTab" data-k="${k}" data-t="objectives">Goals ${I.arrow}</button></div>
+      <div class="list" style="gap:14px">${goals.length ? goals.map((g) => { const tp = timeProgress(g.startDate, g.deadline), p = goalProgress(g);
+        return `<div><div class="row" style="margin-bottom:6px"><b>${esc(g.title)}</b><span class="spacer"></span>${tp !== null ? (p >= tp ? '<span class="badge ok">Dans les temps</span>' : '<span class="badge late">En retard</span>') : ''}<b class="small">${pct(p)}</b></div>${bar(p, g.color || 'var(--dom)')}</div>`; }).join('')
+        : '<div class="empty">Aucun goal actif dans ce domaine.</div>'}</div></div>
+    <div class="card"><div class="card-head"><h2>Prochaines échéances</h2><span class="sub">30 prochains jours</span></div>
+      <div class="list">${dl.length ? dl.map((x) => `<div class="item"><span class="txt">${esc(x.title)}</span>${deadlineBadge(x.date, false)}</div>`).join('') : '<div class="empty">Aucune échéance proche.</div>'}</div></div>
     ${domTodosCard(k)}
     ${todaySlotsCard([k], 'Aujourd\'hui · emploi du temps')}
-    ${weeklyCard(k)}
-    <div class="card"><div class="card-head"><h2>Prochaines étapes</h2><button class="btn sm ghost" data-act="domTab" data-k="${k}" data-t="learn">Roadmap ${I.arrow}</button></div>
-      ${bar(roadmapRatio(k), 'var(--dom)')}
-      <div class="list" style="margin-top:12px">${nextSteps.length ? nextSteps.map((r) => `<div class="item">
-        <span class="badge ${r.status === 'doing' ? 'med' : ''}">${r.status === 'doing' ? 'En cours' : 'À faire'}</span>
-        <span class="txt">${esc(r.title)}</span>${r.target ? deadlineBadge(r.target, false) : ''}
-        <span class="actions"><button class="icon-btn" title="Avancer" data-act="rmMove" data-k="${k}" data-id="${r.id}" data-d="1">${I.arrow}</button></span></div>`).join('')
-        : '<div class="empty">Ajoute les étapes de ta roadmap dans l\'onglet Apprentissage.</div>'}</div></div>
     <div class="span2">${overviewSpecial(k)}</div>
   </div>`;
 }
@@ -180,13 +231,13 @@ function domGoalsTab(k) {
     <div class="list">${objs.length ? objs.map(objItem).join('') : '<div class="empty">Aucun objectif. Fixe tes objectifs de la semaine, du mois ou de l\'année.</div>'}</div></div>`;
 }
 
-// ---------- Apprentissage ----------
-function domLearn(k) {
+// ---------- Plans d'action ----------
+function domPlans(k) {
   const d = D(k);
   return `
-  <div class="card mb"><div class="card-head"><h2>Roadmap long terme</h2><span class="sub">${pct(roadmapRatio(k))} accompli · ${d.roadmap.length} étape(s)</span></div>
+  <div class="card mb"><div class="card-head"><h2>Plan d'action long terme</h2><span class="sub">${pct(roadmapRatio(k))} accompli · ${d.roadmap.length} étape(s)</span></div>
     ${bar(roadmapRatio(k), 'var(--dom)', 'lg')}
-    ${d.roadmap.length ? '' : `<div class="template-callout"><div><b>Pas encore de roadmap ?</b><div class="small muted">Charge un parcours type (${ROADMAP_TEMPLATES[k].length} étapes) puis adapte-le à ta façon.</div></div><button class="btn sm" data-act="rmTemplate" data-k="${k}">Charger la roadmap type</button></div>`}
+    ${d.roadmap.length ? '' : `<div class="template-callout"><div><b>Pas encore de plan d'action ?</b><div class="small muted">Charge un parcours type (${ROADMAP_TEMPLATES[k].length} étapes) puis adapte-le à ta façon.</div></div><button class="btn sm" data-act="rmTemplate" data-k="${k}">Charger le plan type</button></div>`}
     <div class="kanban">${RM_COLS.map(([s, l]) => {
       const items = d.roadmap.filter((r) => r.status === s).sort(byTarget);
       return `<div class="kcol"><div class="kcol-head"><span>${l}</span><span class="badge">${items.length}</span></div>
@@ -196,7 +247,6 @@ function domLearn(k) {
   <div class="grid g2">
     ${weeklyCard(k)}
     ${resourcesCard(k)}
-    ${notesCard(k)}
   </div>`;
 }
 function roadmapCard(k, r) {
@@ -213,7 +263,7 @@ function roadmapCard(k, r) {
 function weeklyCard(k) {
   const w = curWeek(k), list = weekTasks(k, w), done = list.filter((x) => x.done).length;
   const prev = weekTasks(k, addDays(w, -7)).filter((x) => !x.done && !x.moved);
-  return `<div class="card"><div class="card-head"><h2>Planning de la semaine</h2><span class="spacer"></span>
+  return `<div class="card"><div class="card-head"><h2>Actions de la semaine</h2><span class="spacer"></span>
       <button class="icon-btn" title="Semaine précédente" data-act="domWeek" data-k="${k}" data-n="-7">${I.back}</button>
       <span class="small" style="min-width:128px;text-align:center;font-weight:500">Sem. ${isoWeek(w)} · ${fmtShort(w)}</span>
       <button class="icon-btn" title="Semaine suivante" data-act="domWeek" data-k="${k}" data-n="7">${I.arrow}</button></div>
@@ -245,20 +295,7 @@ function notesCard(k) {
       <span class="actions"><button class="icon-btn" data-act="delNote" data-k="${k}" data-id="${x.id}">${I.trash}</button></span></div>`).join('') : '<div class="empty">Aucune note pour l\'instant.</div>'}</div></div>`;
 }
 
-// ---------- Emploi du temps ----------
-function domSchedule(k) {
-  const slots = D(k).schedule.map((s) => ({ ...s, k }));
-  const perDay = DAYS.map((_, i) => slots.filter((s) => s.day === i).reduce((a, s) => a + slotMin(s), 0));
-  return `
-  <div class="grid g4 mb">
-    ${statCard('Total / semaine', fmtDur(schedMinutes(k)), `${slots.length} créneau(x)`)}
-    ${statCard('Jour le plus chargé', perDay.some(Boolean) ? DAYS[perDay.indexOf(Math.max(...perDay))] : '—', perDay.some(Boolean) ? fmtDur(Math.max(...perDay)) : '')}
-    ${statCard('Jours couverts', `${perDay.filter(Boolean).length}<small> / 7</small>`, '', perDay.filter(Boolean).length / 7)}
-    ${statCard('Moyenne / jour actif', perDay.some(Boolean) ? fmtDur(Math.round(schedMinutes(k) / perDay.filter(Boolean).length)) : '—')}
-  </div>
-  <div class="card"><div class="card-head"><h2>Emploi du temps de la semaine</h2><span class="sub">Clique sur une case vide pour ajouter un créneau, sur un créneau pour le modifier</span></div>
-    ${timetable(slots, k)}</div>`;
-}
+// ---------- Emploi du temps (utilisé par le Workspace) ----------
 function timetable(slots, k) {
   let minH = 7, maxH = 22;
   slots.forEach((s) => { minH = Math.min(minH, Math.floor(toMin(s.start) / 60)); maxH = Math.max(maxH, Math.ceil(toMin(s.end) / 60)); });
@@ -287,7 +324,7 @@ function todaySlotsCard(keys, title = 'Emploi du temps · aujourd\'hui') {
         <span class="time">${s.start} – ${s.end}</span><span class="txt" style="flex:1"><b>${esc(s.title)}</b>${keys.length > 1 ? ` <span class="small muted">· ${DOMAINS[s.k].short}</span>` : ''}</span>
         ${live ? '<span class="live">● En cours</span>' : past ? '<span class="small muted">✓</span>' : `<span class="small muted">dans ${fmtDur(toMin(s.start) - nowMin)}</span>`}
         ${past ? '' : `<button class="icon-btn" title="Lancer un focus sur ce créneau" data-act="slotFocus" data-k="${s.k}" data-t="${esc(s.title)}">${I.play}</button>`}</div>`; }).join('')
-      : `<div class="empty">Aucun créneau prévu aujourd'hui.${keys.length === 1 ? ` <a class="link" data-act="domTab" data-k="${keys[0]}" data-t="schedule">Construire ton emploi du temps</a>` : ''}</div>`}</div>`;
+      : `<div class="empty">Aucun créneau prévu aujourd'hui. <a class="link" href="#planning" data-act="planFor" data-k="${keys.length === 1 ? keys[0] : 'all'}">Construire ton emploi du temps</a></div>`}</div>`;
 }
 
 // ---------- Cyber : certifs & achievements ----------
@@ -422,7 +459,7 @@ function domainDashCard(k) {
     <div class="dom-metrics">
       <div><span class="lbl">Goals</span><b>${goals.length ? pct(avgGoals(goals)) : '—'}</b></div>
       <div><span class="lbl">Semaine</span><b>${wd}/${wt.length}</b></div>
-      <div><span class="lbl">Roadmap</span><b>${pct(roadmapRatio(k))}</b></div>
+      <div><span class="lbl">Plan</span><b>${pct(roadmapRatio(k))}</b></div>
       <div><span class="lbl">Focus sem.</span><b>${fmtDur(focusWeek(k))}<small class="faint" style="font-size:11px;font-weight:500"> / ${fmtDur(schedMinutes(k))}</small></b></div>
     </div>
     ${bar(wt.length ? wd / wt.length : 0, 'var(--dom)')}
@@ -460,23 +497,29 @@ function resForm(k, x) {
     { name: 'url', label: 'Lien (optionnel)', type: 'url', placeholder: 'https://…' }, { name: 'status', label: 'Statut', type: 'select', options: Object.entries(RES_STATUS) },
   ], onSubmit: (v) => { if (x) Object.assign(x, v); else D(k).resources.push({ id: uid(), ...v }); } });
 }
+// k vide = depuis l'emploi du temps commun du Workspace : on choisit le domaine dans le formulaire.
 function slotForm(k, s, preset = {}) {
+  const pick = !k || !DOMAINS[k];
+  const defDom = ui.planFilter && DOMAINS[ui.planFilter] ? ui.planFilter : 'cyber';
   openForm({
-    title: s ? 'Modifier le créneau' : 'Nouveau créneau', values: s || { day: dowIdx(today()), start: '18:00', end: '20:00', color: DOMAINS[k].color, ...preset },
+    title: s ? 'Modifier le créneau' : 'Nouveau créneau', values: s || { day: dowIdx(today()), start: '18:00', end: '20:00', color: pick ? '' : DOMAINS[k].color, domain: defDom, ...preset },
     extra: s ? `<button class="btn danger sm" style="align-self:flex-start" data-act="delSlot" data-k="${k}" data-id="${s.id}">${I.trash} Supprimer ce créneau</button>` : '',
     fields: [
-      { name: 'title', label: 'Activité', required: true, placeholder: k === 'cyber' ? 'Ex : TryHackMe / labs' : k === 'business' ? 'Ex : Prospection' : 'Ex : Pratique anglais' },
+      ...(pick ? [{ name: 'domain', label: 'Domaine', type: 'select', options: Object.entries(DOMAINS).map(([dk, c]) => [dk, c.name]) }] : []),
+      { name: 'title', label: 'Activité', required: true, placeholder: k === 'cyber' ? 'Ex : TryHackMe / labs' : k === 'business' ? 'Ex : Prospection' : k === 'skills' ? 'Ex : Pratique anglais' : 'Ex : Labs, prospection, anglais…' },
       { name: 'day', label: 'Jour', type: 'select', options: DAYS.map((d, i) => [i, d]) },
       { name: 'start', label: 'Début', type: 'time', required: true }, { name: 'end', label: 'Fin', type: 'time', required: true },
       { name: 'repeatAll', label: 'Répéter du lundi au vendredi', type: 'checkbox' },
-      { name: 'color', label: 'Couleur', type: 'color' }, { name: 'note', label: 'Note', type: 'textarea' },
+      ...(pick ? [] : [{ name: 'color', label: 'Couleur', type: 'color' }]), { name: 'note', label: 'Note', type: 'textarea' },
     ],
     onSubmit: (v) => {
       if (toMin(v.end) <= toMin(v.start)) return toast('L\'heure de fin doit être après le début'), false;
+      const dk = pick ? v.domain : k;
+      if (pick) { delete v.domain; v.color = DOMAINS[dk].color; }
       const rep = v.repeatAll; delete v.repeatAll; v.day = +v.day;
       if (s) Object.assign(s, v);
-      else if (rep) [0, 1, 2, 3, 4].forEach((d) => D(k).schedule.push({ id: uid(), ...v, day: d }));
-      else D(k).schedule.push({ id: uid(), ...v });
+      else if (rep) [0, 1, 2, 3, 4].forEach((d) => D(dk).schedule.push({ id: uid(), ...v, day: d }));
+      else D(dk).schedule.push({ id: uid(), ...v });
       toast('Emploi du temps mis à jour');
     },
   });
@@ -534,8 +577,8 @@ Object.assign(actions, {
     rerender(); toast(`${prev.length} tâche(s) reprise(s)`);
   },
   rmNew: (el) => rmForm(el.dataset.k),
-  rmTemplate: (el) => { const k = el.dataset.k; ROADMAP_TEMPLATES[k].forEach((t) => D(k).roadmap.push({ id: uid(), title: t, status: 'todo' })); rerender(); toast('Roadmap type chargée — adapte-la à ton parcours'); },
-  slotFocus: (el) => { P.label = el.dataset.t; P.domain = el.dataset.k; if (!P.running) { P.mode = 'work'; P.remaining = modeSecs('work'); pStart(); } location.hash = '#pomodoro'; toast('Focus lancé : ' + el.dataset.t); },
+  rmTemplate: (el) => { const k = el.dataset.k; ROADMAP_TEMPLATES[k].forEach((t) => D(k).roadmap.push({ id: uid(), title: t, status: 'todo' })); rerender(); toast('Plan type chargé — adapte-le à ton parcours'); },
+  slotFocus: (el) => { P.label = el.dataset.t; P.domain = el.dataset.k; if (!P.running) { P.mode = 'work'; P.remaining = modeSecs('work'); pStart(); } location.hash = '#workspace'; toast('Focus lancé : ' + el.dataset.t); },
   rmEdit: (el) => rmForm(el.dataset.k, findIn(D(el.dataset.k).roadmap, el.dataset.id)),
   rmMove: (el) => {
     const r = findIn(D(el.dataset.k).roadmap, el.dataset.id), i = RM_COLS.findIndex(([s]) => s === r.status);
@@ -580,4 +623,102 @@ Object.assign(forms, {
   addRoadmap: (f) => { const t = f.text.value.trim(); if (!t) return; D(f.dataset.k).roadmap.push({ id: uid(), title: t, status: 'todo' }); rerender(); $(`form[data-form="addRoadmap"][data-k="${f.dataset.k}"] input`)?.focus(); },
   addNote: (f) => { const t = f.text.value.trim(); if (!t) return; D(f.dataset.k).notes.push({ id: uid(), text: t, date: today() }); rerender(); },
   addAch: (f) => { const t = f.text.value.trim(); if (!t) return; cyber().achievements.push({ id: uid(), title: t, type: f.type.value, date: f.date.value || today() }); rerender(); toast('Achievement débloqué 🏆'); },
+});
+
+// =========================================================
+// BRAINSTORM (par domaine)
+// =========================================================
+function ideaCard(k, x) {
+  const i = IDEA_COLS.findIndex(([s]) => s === x.status), conv = DOMAINS[k].brainstorm.convert;
+  return `<div class="kcard idea ${x.status}"><div class="row" style="gap:6px;align-items:flex-start;flex-wrap:nowrap">
+    <span class="txt" style="flex:1;font-weight:500">${esc(x.text)}</span>
+    <span class="actions">${i > 0 ? `<button class="icon-btn" title="Reculer" data-act="ideaMove" data-k="${k}" data-id="${x.id}" data-d="-1">${I.back}</button>` : ''}
+      ${i < IDEA_COLS.length - 1 ? `<button class="icon-btn" title="Avancer" data-act="ideaMove" data-k="${k}" data-id="${x.id}" data-d="1">${I.arrow}</button>` : ''}
+      <button class="icon-btn" title="Modifier" data-act="ideaEdit" data-k="${k}" data-id="${x.id}">${I.edit}</button>
+      <button class="icon-btn" title="Abandonner" data-act="ideaDrop" data-k="${k}" data-id="${x.id}">${I.archive}</button></span></div>
+    ${x.details ? `<div class="small muted">${esc(x.details)}</div>` : ''}
+    <div class="row" style="gap:6px">${x.cat ? `<span class="badge">${esc(x.cat)}</span>` : ''}<span class="meta-date">${fmtShort(x.date)}</span>
+      ${x.converted ? `<span class="badge ok">→ ${esc(x.converted)}</span>` : ''}</div>
+    ${x.status !== 'raw' && !x.converted ? `<div class="row idea-conv">
+      <button class="btn sm" data-act="ideaToPlan" data-k="${k}" data-id="${x.id}" title="Ajouter comme étape du plan d'action">→ Plan</button>
+      <button class="btn sm" data-act="ideaToObj" data-k="${k}" data-id="${x.id}" title="Créer un objectif à partir de cette idée">→ Objectif</button>
+      <button class="btn sm" data-act="ideaConvert" data-k="${k}" data-id="${x.id}" title="${esc(conv[1])}">→ ${esc(conv[0])}</button></div>` : ''}</div>`;
+}
+function domBrainstorm(k) {
+  const d = D(k), cfg = DOMAINS[k].brainstorm, f = ui.ideaCat[k];
+  const ideas = d.ideas.filter((x) => !f || x.cat === f);
+  const live = ideas.filter((x) => x.status !== 'drop'), dropped = ideas.filter((x) => x.status === 'drop');
+  const cats = cfg.cats.filter((c) => d.ideas.some((x) => x.cat === c));
+  const byDate = (a, b) => b.date.localeCompare(a.date);
+  return `
+  <div class="card mb"><div class="card-head"><div><h2>Capturer une idée</h2><div class="small muted" style="margin-top:4px">${esc(cfg.intro)}</div></div></div>
+    <form class="inline-form" data-form="addIdea" data-k="${k}"><input name="text" placeholder="${esc(cfg.placeholder)}" required autocomplete="off"/>
+      <select name="cat">${cfg.cats.map((c) => `<option>${esc(c)}</option>`).join('')}</select><button class="btn dark">Noter</button></form></div>
+  <div class="row mb">${cats.length ? `<div class="tabs"><button class="${!f ? 'active' : ''}" data-act="ideaFilter" data-k="${k}" data-c="">Toutes</button>${cats.map((c) => `<button class="${f === c ? 'active' : ''}" data-act="ideaFilter" data-k="${k}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
+    <span class="spacer"></span><span class="small muted">${live.length} idée(s) active(s) · ${d.ideas.filter((x) => x.converted).length} transformée(s) en action</span></div>
+  <div class="card mb"><div class="kanban">${IDEA_COLS.map(([s, l]) => { const items = live.filter((x) => x.status === s).sort(byDate);
+    return `<div class="kcol"><div class="kcol-head"><span>${l}</span><span class="badge">${items.length}</span></div>
+      ${items.map((x) => ideaCard(k, x)).join('') || `<div class="small muted" style="padding:6px 2px">${s === 'raw' ? 'Note tout ce qui te passe par la tête.' : s === 'explore' ? 'Avance ici les idées qui méritent réflexion.' : 'Les idées retenues deviennent des actions.'}</div>`}</div>`; }).join('')}</div></div>
+  ${dropped.length ? `<details class="card mb"><summary>Idées abandonnées (${dropped.length})</summary><div class="list" style="margin-top:10px">${dropped.sort(byDate).map((x) => `<div class="item">
+    <span class="txt">${esc(x.text)}</span>${x.cat ? `<span class="badge">${esc(x.cat)}</span>` : ''}
+    <span class="actions"><button class="icon-btn" title="Restaurer" data-act="ideaRestore" data-k="${k}" data-id="${x.id}">${I.undo}</button><button class="icon-btn" title="Supprimer" data-act="delIdea" data-k="${k}" data-id="${x.id}">${I.trash}</button></span></div>`).join('')}</div></details>` : ''}
+  ${notesCard(k)}`;
+}
+function ideaForm(k, x) {
+  const cfg = DOMAINS[k].brainstorm;
+  openForm({ title: x ? 'Modifier l\'idée' : `Nouvelle idée · ${DOMAINS[k].short}`, values: x || { cat: cfg.cats[0], status: 'raw' }, fields: [
+    { name: 'text', label: 'Idée', required: true, placeholder: cfg.placeholder },
+    { name: 'cat', label: 'Catégorie', type: 'select', options: cfg.cats },
+    { name: 'status', label: 'Étape', type: 'select', options: [...IDEA_COLS, ['drop', 'Abandonnée']] },
+    { name: 'details', label: 'Détails, pistes, liens', type: 'textarea' },
+  ], onSubmit: (v) => { if (x) Object.assign(x, v); else D(k).ideas.push({ id: uid(), date: today(), ...v }); } });
+}
+
+// =========================================================
+// TABLEAU DE BORD : tracking global
+// =========================================================
+function dashboardTracking() {
+  const t = today(), w = weekStart(t);
+  const keys = [['perso', 'Perso', 'var(--faint)'], ...Object.entries(DOMAINS).map(([k, c]) => [k, c.short, c.color])];
+  const objRows = keys.map(([k, l, c]) => { const o = S.objectives.filter((x) => (x.domain || 'perso') === k), dn = o.filter((x) => x.done).length;
+    return [l, c, dn, o.length, o.filter((x) => !x.done && x.deadline && x.deadline < t).length]; }).filter((r) => r[3]);
+  const fRows = keys.map(([k, l, c]) => [l, c, S.pomodoro.sessions.filter((x) => (x.domain || 'perso') === k && x.date >= w).reduce((a, x) => a + x.minutes, 0), k === 'perso' ? 0 : schedMinutes(k)]);
+  const maxF = Math.max(60, ...fRows.map((r) => Math.max(r[2], r[3])));
+  const fReal = fRows.reduce((a, r) => a + r[2], 0), fPlan = fRows.reduce((a, r) => a + r[3], 0);
+  const lbl = (l, c) => `<span class="row" style="gap:8px;flex-wrap:nowrap"><span class="dot" style="background:${c}"></span>${l}</span>`;
+  return `<div class="grid g3 mb">
+    <div class="card"><div class="card-head"><h2>Objectifs par domaine</h2><span class="spacer"></span><a class="btn sm ghost" href="#objectives">Tout voir ${I.arrow}</a></div>
+      ${objRows.length ? objRows.map(([l, c, dn, n, late]) => `<div class="cat-row"><span>${lbl(l, c)}</span>${bar(dn / n, c)}<span class="amt">${dn}/${n}${late ? ` · <span class="neg">${late} en retard</span>` : ''}</span></div>`).join('')
+        : '<div class="empty">Aucun objectif pour l\'instant.</div>'}</div>
+    <div class="card"><div class="card-head"><h2>Focus de la semaine</h2><span class="sub">${fmtDur(fReal)}${fPlan ? ` / ${fmtDur(fPlan)} planifiées` : ''}</span></div>
+      ${fRows.map(([l, c, real, plan]) => `<div class="cat-row"><span>${lbl(l, c)}</span>${bar(real / maxF, c)}<span class="amt">${fmtDur(real)}${plan ? ` / ${fmtDur(plan)}` : ''}</span></div>`).join('')}</div>
+    ${typeof newsDashCard === 'function' ? newsDashCard() : ''}
+  </div>`;
+}
+
+Object.assign(actions, {
+  planFor: (el, e) => { e.preventDefault(); ui.planFilter = DOMAINS[el.dataset.k] ? el.dataset.k : 'all'; location.hash === '#planning' ? render() : (location.hash = '#planning'); },
+  ideaNew: (el) => ideaForm(el.dataset.k),
+  ideaEdit: (el) => ideaForm(el.dataset.k, findIn(D(el.dataset.k).ideas, el.dataset.id)),
+  ideaFilter: (el) => { ui.ideaCat[el.dataset.k] = el.dataset.c; render(); },
+  ideaMove: (el) => { const x = findIn(D(el.dataset.k).ideas, el.dataset.id), i = IDEA_COLS.findIndex(([s]) => s === x.status); x.status = IDEA_COLS[clamp(i + +el.dataset.d, 0, IDEA_COLS.length - 1)][0]; rerender(); },
+  ideaDrop: (el) => { findIn(D(el.dataset.k).ideas, el.dataset.id).status = 'drop'; rerender(); toast('Idée mise de côté'); },
+  ideaRestore: (el) => { findIn(D(el.dataset.k).ideas, el.dataset.id).status = 'raw'; rerender(); },
+  delIdea: (el) => { const d = D(el.dataset.k); d.ideas = d.ideas.filter((x) => x.id !== el.dataset.id); rerender(); },
+  ideaToPlan: (el) => {
+    const k = el.dataset.k, x = findIn(D(k).ideas, el.dataset.id);
+    D(k).roadmap.push({ id: uid(), title: x.text, status: 'todo', note: x.details || '' });
+    Object.assign(x, { status: 'keep', converted: 'Plan d\'action' }); rerender(); toast('Ajoutée au plan d\'action 🧭');
+  },
+  ideaToObj: (el) => { const k = el.dataset.k, x = findIn(D(k).ideas, el.dataset.id); objForm(null, { domain: k, title: x.text, note: x.details || '' }); },
+  ideaConvert: (el) => {
+    const k = el.dataset.k, x = findIn(D(k).ideas, el.dataset.id), base = { id: uid() };
+    if (k === 'cyber') D(k).certs.push({ ...base, name: x.text, status: 'planned', progress: 0, note: x.details || '' });
+    else if (k === 'business') D(k).ventures.push({ ...base, name: x.text, status: 'idea', desc: x.details || '' });
+    else D(k).skills.push({ ...base, name: x.text, level: 0, target: 3, note: x.details || '', category: '' });
+    Object.assign(x, { status: 'keep', converted: DOMAINS[k].brainstorm.convert[0] }); rerender(); toast(`${DOMAINS[k].brainstorm.convert[1]} ✅`);
+  },
+});
+Object.assign(forms, {
+  addIdea: (f) => { const t = f.text.value.trim(); if (!t) return; D(f.dataset.k).ideas.push({ id: uid(), text: t, cat: f.cat.value, status: 'raw', date: today() }); rerender(); toast('Idée notée 💡'); $(`form[data-form="addIdea"][data-k="${f.dataset.k}"] input`)?.focus(); },
 });

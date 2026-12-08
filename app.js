@@ -1,6 +1,6 @@
 /* =========================================================
-   Workin — tracking de goals, journées, objectifs, dépenses,
-   calendrier et pomodoro. Toutes les données sont stockées
+   Système — tableau de bord, workspace (pomodoro, journée,
+   emploi du temps, calendrier), news et domaines. Toutes les données sont stockées
    localement dans le navigateur (localStorage).
    ========================================================= */
 
@@ -26,7 +26,7 @@ const pct = (v) => Math.round(v * 100) + '%';
 const num = (v, d = 0) => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? d : n; };
 
 // ---------- State ----------
-const KEY = 'workin.v1';
+const KEY = 'workin.v1'; // clé historique conservée pour ne pas perdre les données existantes
 const DEFAULT = () => ({
   todos: {},          // { 'YYYY-MM-DD': [{id,text,done,prio,moved}] }
   journal: {},        // { 'YYYY-MM-DD': {mood, note, win} }
@@ -54,12 +54,12 @@ function deepMerge(base, obj) {
   }
   return base;
 }
-// Vérifie qu'un objet importé ressemble bien à une sauvegarde Workin (renvoie un message d'erreur, ou '' si OK).
+// Vérifie qu'un objet importé ressemble bien à une sauvegarde Système (renvoie un message d'erreur, ou '' si OK).
 function backupError(data) {
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return 'le fichier ne contient pas une sauvegarde Workin';
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return 'le fichier ne contient pas une sauvegarde Système';
   const arrays = ['goals', 'objectives', 'transactions', 'events'];
-  const objects = ['todos', 'journal', 'budgets', 'pomodoro', 'settings', 'categories', 'domains'];
-  if (![...arrays, ...objects].some((k) => k in data)) return 'aucune donnée Workin reconnue dans ce fichier';
+  const objects = ['todos', 'journal', 'budgets', 'pomodoro', 'settings', 'categories', 'domains', 'news'];
+  if (![...arrays, ...objects].some((k) => k in data)) return 'aucune donnée Système reconnue dans ce fichier';
   const bad = [...arrays.filter((k) => k in data && !Array.isArray(data[k])),
     ...objects.filter((k) => k in data && (!data[k] || typeof data[k] !== 'object' || Array.isArray(data[k])))];
   return bad.length ? `format inattendu pour « ${bad.join(', ')} »` : '';
@@ -92,8 +92,9 @@ const domSelect = (v = 'perso') => `<select name="domain" title="Domaine">${DOMA
 const PERIODS = { week: 'Semaine', month: 'Mois', quarter: 'Trimestre', year: 'Année', custom: 'Personnalisé' };
 const EYEBROW = {
   dashboard: () => fmtDate(today()).replace(/^./, (c) => c.toUpperCase()),
-  day: () => 'Tâches & journal', goals: () => 'Vision long terme', objectives: () => 'Cap à court et moyen terme',
-  wallet: () => 'Finances personnelles', calendar: () => 'Planning', pomodoro: () => 'Deep work', settings: () => 'Préférences',
+  day: () => 'Workspace · Journée', goals: () => 'Vision long terme', objectives: () => 'Cap à court et moyen terme',
+  wallet: () => 'Finances personnelles', calendar: () => 'Workspace · Planning', pomodoro: () => 'Workspace · Deep work', settings: () => 'Préférences',
+  workspace: () => 'Workspace · Deep work', planning: () => 'Workspace · Organisation', news: () => 'Veille & actualités',
 };
 const QUOTES = [
   'Ce que tu répètes chaque jour compte plus que ce que tu fais de temps en temps.',
@@ -293,6 +294,8 @@ views.dashboard = () => {
 
   <h2 class="sec-title">Mes domaines</h2>
   ${dashboardDomains()}
+  <h2 class="sec-title">Tracking global</h2>
+  ${dashboardTracking()}
 
   <div class="grid g2">
     <div class="card">
@@ -404,15 +407,11 @@ views.day = () => {
   const events = S.events.filter((e) => e.date === d);
 
   return `
-  <div class="page-head">
-    <div><h1>Ma journée</h1><p style="text-transform:capitalize">${fmtDate(d)}${d === today() ? ' · aujourd\'hui' : ''}</p></div>
-    <div class="row">
+  ${wsHead('day', `<span style="text-transform:capitalize">${fmtDate(d)}</span>${d === today() ? ' · aujourd\'hui' : ''} — tes tâches, ton humeur et ton bilan.`, `
       <button class="btn" data-act="dayShift" data-n="-1">←</button>
       <input type="date" value="${d}" data-change="dayPick"/>
       <button class="btn" data-act="dayShift" data-n="1">→</button>
-      <button class="btn" data-act="dayToday">Aujourd'hui</button>
-    </div>
-  </div>
+      <button class="btn" data-act="dayToday">Aujourd'hui</button>`)}
   <div class="grid g3">
     <div class="card span2">
       <div class="card-head"><h2>To-do list</h2><span class="muted small">${st.done}/${st.total} faites · ${pct(st.ratio)}</span></div>
@@ -706,10 +705,9 @@ views.calendar = () => {
   const selPomo = pomoOn(sel);
 
   return `
-  <div class="page-head"><div><h1>Calendrier</h1><p>Événements, échéances, tâches, dépenses et sessions — tout au même endroit.</p></div>
-    <div class="row"><button class="btn" data-act="calShift" data-n="-1">←</button>
+  ${wsHead('calendar', 'Événements, échéances, tâches, dépenses et sessions — tout au même endroit.', `<button class="btn" data-act="calShift" data-n="-1">←</button>
     <b class="month-label" style="min-width:150px;text-align:center;text-transform:capitalize">${fmtMonth(mk)}</b>
-    <button class="btn" data-act="calShift" data-n="1">→</button><button class="btn" data-act="calToday">Aujourd'hui</button></div></div>
+    <button class="btn" data-act="calShift" data-n="1">→</button><button class="btn" data-act="calToday">Aujourd'hui</button>`)}
   <div class="cal-wrap">
     <div class="card"><div class="cal">
       ${['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map((d) => `<div class="dow">${d}</div>`).join('')}
@@ -742,6 +740,7 @@ views.calendar = () => {
 
 // ---------- Pomodoro ----------
 const P = { mode: 'work', remaining: null, running: false, endAt: 0, cycle: 0, label: '', domain: 'perso', iv: null };
+const isFocusView = () => ui.view === 'pomodoro' || ui.view === 'workspace';
 const MODE_LABEL = { work: 'Focus', short: 'Pause courte', long: 'Pause longue' };
 const R = 110, CIRC = 2 * Math.PI * R;
 const modeSecs = (m) => Math.round(S.pomodoro.settings[m] * 60);
@@ -762,7 +761,7 @@ function pPause() {
   P.running = false; clearInterval(P.iv); pUpdate();
 }
 function pReset() { P.running = false; clearInterval(P.iv); P.remaining = modeSecs(P.mode); pUpdate(); }
-function pSetMode(m) { P.running = false; clearInterval(P.iv); P.mode = m; P.remaining = modeSecs(m); ui.view === 'pomodoro' ? render() : pUpdate(); }
+function pSetMode(m) { P.running = false; clearInterval(P.iv); P.mode = m; P.remaining = modeSecs(m); isFocusView() ? render() : pUpdate(); }
 function pTick() {
   P.remaining = Math.max(0, Math.ceil((P.endAt - Date.now()) / 1000));
   if (P.remaining <= 0) return pComplete(true);
@@ -781,11 +780,11 @@ function pComplete(log) {
     if (s.sound) beep();
     const msg = P.mode === 'work' ? 'Session terminée ! Prends une pause ☕' : 'Pause terminée, on s\'y remet 💪';
     toast(msg);
-    if (s.notify && 'Notification' in window && Notification.permission === 'granted') new Notification('Workin — Pomodoro', { body: msg });
+    if (s.notify && 'Notification' in window && Notification.permission === 'granted') new Notification('Système — Pomodoro', { body: msg });
   }
   P.mode = next; P.remaining = modeSecs(next);
   if (s.autoStart && log) pStart();
-  if (ui.view === 'pomodoro' || ui.view === 'dashboard') render(); else pUpdate();
+  if (isFocusView() || ui.view === 'dashboard') render(); else pUpdate();
 }
 function beep() {
   try {
@@ -810,7 +809,7 @@ function pUpdate() {
   const active = P.running || (P.remaining != null && P.remaining !== modeSecs(P.mode));
   mini.classList.toggle('hidden', !active);
   mini.innerHTML = `${P.running ? '<span class="pulse"></span>' : '⏸'}<div>${fmtTimer(rem)}<small>${MODE_LABEL[P.mode]}${P.label ? ' · ' + esc(P.label) : ''}</small></div>`;
-  document.title = P.running ? `${fmtTimer(rem)} · ${MODE_LABEL[P.mode]} — Workin` : 'Workin';
+  document.title = P.running ? `${fmtTimer(rem)} · ${MODE_LABEL[P.mode]} — Système` : 'Système';
 }
 views.pomodoro = () => {
   const s = S.pomodoro.settings;
@@ -825,7 +824,7 @@ views.pomodoro = () => {
   let streak = 0; for (let d = t; pomoOn(d).length; d = addDays(d, -1)) streak++;
 
   return `
-  <div class="page-head"><div><h1>Pomodoro</h1><p>Concentre-toi par sessions. Le minuteur continue même si tu changes de page.</p></div></div>
+  ${wsHead('focus', 'Configure tes minuteurs et concentre-toi par sessions. Le minuteur continue même si tu changes de page.')}
   <div class="grid g3">
     <div class="card span2"><div class="pomo">
       <div class="tabs">${Object.entries(MODE_LABEL).map(([k, l]) => `<button class="${P.mode === k ? 'active' : ''}" data-act="pMode" data-m="${k}">${l}</button>`).join('')}</div>
@@ -870,6 +869,7 @@ views.pomodoro = () => {
       <div class="card-head"><h2>7 derniers jours</h2><span class="small muted">🔥 ${streak} j · ${Math.round(totalMin / 60)} h au total</span></div>
       <div class="bars">${days.map((d, i) => `<div class="b ${d === t ? 'today' : ''}" title="${counts[i]} session(s)"><div style="height:${(counts[i] / maxC) * 100}%"></div><span>${parseYmd(d).toLocaleDateString('fr-FR', { weekday: 'short' })}</span></div>`).join('')}</div>
     </div>
+    ${wsFocusExtras()}
   </div>`;
 };
 
@@ -900,6 +900,7 @@ views.settings = () => `
 // =========================================================
 function render() {
   if (typeof ensureDomains === 'function') ensureDomains();
+  if (typeof ensureNews === 'function') ensureNews();
   const v = views[ui.view] ? ui.view : 'dashboard';
   const theme = S.settings.theme || 'night';
   document.documentElement.dataset.theme = theme;
@@ -909,7 +910,7 @@ function render() {
   if (h1 && EYEBROW[v]) h1.insertAdjacentHTML('beforebegin', `<div class="eyebrow">${esc(EYEBROW[v]())}</div>`);
   document.querySelectorAll('#nav a').forEach((a) => { a.classList.toggle('active', a.dataset.view === v || (a.dataset.also || '').split(',').includes(v)); a.title = a.querySelector('.lbl').textContent; });
   const left = dayStats(today()); $('#navTodoCount').textContent = left.total - left.done || '';
-  $('#navObjCount').textContent = S.objectives.filter((o) => !o.done).length || '';
+  const nc = $('#navNewsCount'); if (nc) nc.textContent = (typeof newsToRead === 'function' && newsToRead()) || '';
   pUpdate();
 }
 function route() {
@@ -930,7 +931,7 @@ const actions = {
   setTheme: (el) => { S.settings.theme = el.dataset.t; save(); render(); },
   startFocus: () => {
     if (!P.running) { if (P.mode !== 'work') { P.mode = 'work'; P.remaining = modeSecs('work'); } pStart(); }
-    location.hash = '#pomodoro';
+    location.hash = '#workspace';
   },
   goDay: (el, e) => { e.preventDefault(); ui.day = el.dataset.date; location.hash === '#day' ? render() : (location.hash = '#day'); },
   dayShift: (el) => { ui.day = addDays(ui.day, +el.dataset.n); render(); },
@@ -1035,7 +1036,7 @@ const actions = {
 
   exportData: () => {
     const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `workin-sauvegarde-${today()}.json`; a.click();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `systeme-sauvegarde-${today()}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   },
   resetData: () => confirmDo('Effacer TOUTES tes données ? Cette action est irréversible (exporte une sauvegarde avant).', () => { S = DEFAULT(); }),
@@ -1137,7 +1138,7 @@ document.addEventListener('keydown', (e) => {
       ], onSubmit: (v) => { (S.todos[today()] = S.todos[today()] || []).push({ id: uid(), text: v.text, done: false, prio: v.prio, domain: v.domain, createdAt: new Date().toISOString() }); toast('Tâche ajoutée'); } });
     }
   }
-  if (e.code === 'Space' && ui.view === 'pomodoro' && !/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); P.running ? pPause() : pStart(); }
+  if (e.code === 'Space' && isFocusView() && !/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); P.running ? pPause() : pStart(); }
 });
 // Avertir si le minuteur tourne et qu'on ferme l'onglet
 window.addEventListener('beforeunload', (e) => { if (P.running) { e.preventDefault(); e.returnValue = ''; } });
