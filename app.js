@@ -54,6 +54,16 @@ function deepMerge(base, obj) {
   }
   return base;
 }
+// Vérifie qu'un objet importé ressemble bien à une sauvegarde Workin (renvoie un message d'erreur, ou '' si OK).
+function backupError(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return 'le fichier ne contient pas une sauvegarde Workin';
+  const arrays = ['goals', 'objectives', 'transactions', 'events'];
+  const objects = ['todos', 'journal', 'budgets', 'pomodoro', 'settings', 'categories', 'domains'];
+  if (![...arrays, ...objects].some((k) => k in data)) return 'aucune donnée Workin reconnue dans ce fichier';
+  const bad = [...arrays.filter((k) => k in data && !Array.isArray(data[k])),
+    ...objects.filter((k) => k in data && (!data[k] || typeof data[k] !== 'object' || Array.isArray(data[k])))];
+  return bad.length ? `format inattendu pour « ${bad.join(', ')} »` : '';
+}
 function load() {
   try { const raw = JSON.parse(localStorage.getItem(KEY)); if (raw) return deepMerge(DEFAULT(), raw); } catch (e) { console.error(e); }
   return DEFAULT();
@@ -1039,11 +1049,17 @@ const changes = {
   toggleObj: (el) => { const o = S.objectives.find((x) => x.id === el.dataset.id); o.done = el.checked; o.doneAt = el.checked ? today() : null; if (o.done) toast('Objectif atteint 🎉'); save(); render(); },
   txType: (el) => { $('#txCat').innerHTML = S.categories[el.value].map((c) => `<option>${esc(c)}</option>`).join(''); },
   importData: (el) => {
-    const f = el.files[0]; if (!f) return;
+    const f = el.files[0]; el.value = ''; if (!f) return;
     const r = new FileReader();
     r.onload = () => {
-      try { const data = JSON.parse(r.result); if (typeof data !== 'object' || !data) throw 0; S = deepMerge(DEFAULT(), data); save(); render(); toast('Sauvegarde importée ✅'); }
-      catch (e) { toast('Fichier invalide'); }
+      let data;
+      try { data = JSON.parse(r.result); } catch (e) { return toast('Fichier invalide : ce n\'est pas du JSON'); }
+      const err = backupError(data);
+      if (err) return toast(`Sauvegarde refusée : ${err}`);
+      const n = (k) => (Array.isArray(data[k]) ? data[k].length : 0);
+      const nTodos = Object.values(data.todos || {}).reduce((a, l) => a + (Array.isArray(l) ? l.length : 0), 0);
+      confirmDo(`Remplacer toutes tes données actuelles par cette sauvegarde (${n('goals')} goals, ${n('objectives')} objectifs, ${nTodos} tâches, ${n('transactions')} transactions) ? Exporte d'abord tes données actuelles si tu veux les garder.`,
+        () => { S = deepMerge(DEFAULT(), data); toast('Sauvegarde importée ✅'); });
     };
     r.readAsText(f);
   },

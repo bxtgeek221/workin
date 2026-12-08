@@ -720,8 +720,13 @@ kbd {
   html[data-theme] { --h1: 30px; }
   html[data-theme="board"] { --h1: 40px; }
   .page-head { padding-top: 24px; }
-  .g2, .g3, .g4, .hero-stats { grid-template-columns: 1fr; }
+  .g2, .g3, .g4, .hero-stats { grid-template-columns: minmax(0, 1fr); }
   .span2 { grid-column: auto; }
+  /* lignes de liste : les badges passent à la ligne au lieu de déborder */
+  .item { flex-wrap: wrap; row-gap: 6px; }
+  .item .txt { flex-basis: 55%; }
+  .item .badge { white-space: normal; max-width: 100%; }
+  .card-head { flex-wrap: wrap; }
   .cal .cell { min-height: 58px; }
   .cal .chip { display: none; }
   .cat-row { grid-template-columns: 90px 1fr 120px; }
